@@ -57,9 +57,10 @@ public final class GameEngine {
             for (int c = 0; c < 8; c++) {
                 if (board[r][c] * turn > 0) {
                     boolean[][] visited = new boolean[8][8];
+                    boolean[][] captured = new boolean[8][8];
                     visited[r][c] = true;
                     searchCaptures(board, r, c, r, c, new ArrayList<Cell>(),
-                            new ArrayList<Cell>(), visited, captures);
+                            new ArrayList<Cell>(), visited, captured, captures);
                 }
             }
         }
@@ -96,42 +97,55 @@ public final class GameEngine {
         return normal;
     }
 
+    /*
+     * Captured pieces deliberately remain on the temporary board until the
+     * complete capture sequence ends. The captured[][] mask prevents taking
+     * the same checker twice and makes already-captured checkers block a
+     * flying king's ray (the Turkish-strike rule).
+     */
     private void searchCaptures(int[][] position, int row, int col, int startRow, int startCol,
-                                ArrayList<Cell> path, ArrayList<Cell> captured,
-                                boolean[][] visited, ArrayList<Move> result) {
+                                ArrayList<Cell> path, ArrayList<Cell> capturedPath,
+                                boolean[][] visited, boolean[][] captured,
+                                ArrayList<Move> result) {
         int piece = position[row][col];
-        ArrayList<Jump> jumps = getJumps(position, row, col, piece, visited);
+        ArrayList<Jump> jumps = getJumps(position, row, col, piece, visited, captured);
         if (jumps.isEmpty()) {
             if (!path.isEmpty()) result.add(new Move(startRow, startCol,
-                    new ArrayList<>(path), new ArrayList<>(captured)));
+                    new ArrayList<>(path), new ArrayList<>(capturedPath)));
             return;
         }
         for (Jump jump : jumps) {
             int[][] next = copyBoard(position);
             next[row][col] = 0;
-            next[jump.victimRow][jump.victimCol] = 0;
             int moved = piece;
-            if (Math.abs(moved) == 1 && ((moved > 0 && jump.row == 0) || (moved < 0 && jump.row == 7))) moved *= 2;
+            // In Russian checkers a man crowned during a capture continues as a king.
+            if (Math.abs(moved) == 1 && ((moved > 0 && jump.row == 0)
+                    || (moved < 0 && jump.row == 7))) moved *= 2;
             next[jump.row][jump.col] = moved;
 
             ArrayList<Cell> nextPath = new ArrayList<>(path);
             nextPath.add(new Cell(jump.row, jump.col));
-            ArrayList<Cell> nextCaptured = new ArrayList<>(captured);
-            nextCaptured.add(new Cell(jump.victimRow, jump.victimCol));
+            ArrayList<Cell> nextCapturedPath = new ArrayList<>(capturedPath);
+            nextCapturedPath.add(new Cell(jump.victimRow, jump.victimCol));
             boolean[][] nextVisited = copyVisited(visited);
+            boolean[][] nextCaptured = copyVisited(captured);
             nextVisited[jump.row][jump.col] = true;
+            nextCaptured[jump.victimRow][jump.victimCol] = true;
+
             searchCaptures(next, jump.row, jump.col, startRow, startCol,
-                    nextPath, nextCaptured, nextVisited, result);
+                    nextPath, nextCapturedPath, nextVisited, nextCaptured, result);
         }
     }
 
-    private ArrayList<Jump> getJumps(int[][] position, int row, int col, int piece, boolean[][] visited) {
+    private ArrayList<Jump> getJumps(int[][] position, int row, int col, int piece,
+                                     boolean[][] visited, boolean[][] captured) {
         ArrayList<Jump> result = new ArrayList<>();
         if (Math.abs(piece) == 1) {
             for (int k = 0; k < 4; k++) {
                 int vr = row + DR[k], vc = col + DC[k];
                 int tr = row + 2 * DR[k], tc = col + 2 * DC[k];
-                if (inside(tr, tc) && position[vr][vc] * piece < 0
+                if (inside(vr, vc) && inside(tr, tc)
+                        && position[vr][vc] * piece < 0 && !captured[vr][vc]
                         && position[tr][tc] == 0 && !visited[tr][tc]) {
                     result.add(new Jump(tr, tc, vr, vc));
                 }
@@ -139,8 +153,10 @@ public final class GameEngine {
         } else {
             for (int k = 0; k < 4; k++) {
                 int r = row + DR[k], c = col + DC[k];
-                while (inside(r, c) && position[r][c] == 0) { r += DR[k]; c += DC[k]; }
-                if (!inside(r, c) || position[r][c] * piece >= 0) continue;
+                while (inside(r, c) && position[r][c] == 0) {
+                    r += DR[k]; c += DC[k];
+                }
+                if (!inside(r, c) || position[r][c] * piece >= 0 || captured[r][c]) continue;
                 int victimRow = r, victimCol = c;
                 r += DR[k]; c += DC[k];
                 while (inside(r, c) && position[r][c] == 0) {
@@ -157,15 +173,13 @@ public final class GameEngine {
         board[move.fromRow][move.fromCol] = 0;
         for (int i = 0; i < move.path.size(); i++) {
             Cell destination = move.path.get(i);
-            if (i < move.captured.size()) {
-                Cell victim = move.captured.get(i);
-                board[victim.row][victim.col] = 0;
-            }
             if (Math.abs(moving) == 1 && ((moving > 0 && destination.row == 0)
                     || (moving < 0 && destination.row == 7))) moving *= 2;
             board[destination.row][destination.col] = moving;
             if (i < move.path.size() - 1) board[destination.row][destination.col] = 0;
         }
+        // Remove all captured pieces together, only after the whole turn.
+        for (Cell victim : move.captured) board[victim.row][victim.col] = 0;
         turn = -turn;
     }
 
@@ -194,7 +208,7 @@ public final class GameEngine {
     }
 
     public static GameEngine fromSaved(String encoded, int nextTurn) {
-        if (encoded == null || encoded.length() != 64) return null;
+        if (encoded == null || encoded.length() != 64 || (nextTurn != 1 && nextTurn != -1)) return null;
         int[][] b = new int[8][8];
         for (int i = 0; i < 64; i++) {
             char ch = encoded.charAt(i);
