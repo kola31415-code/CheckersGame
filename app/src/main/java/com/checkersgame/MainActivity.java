@@ -267,8 +267,14 @@ public class MainActivity extends Activity {
         Switch majority = addRuleSwitch(panel, "Максимальное взятие",
                 "Нужно выбирать вариант, в котором берётся больше всего шашек.", current.majorityCapture);
 
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.addView(panel);
+        int dialogHeight = Math.min(dp(420), getResources().getDisplayMetrics().heightPixels * 2 / 3);
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(-1, dialogHeight));
+
         new AlertDialog.Builder(this).setTitle("Правила игры")
-                .setView(panel)
+                .setView(scroll)
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Сохранить", (dialog, which) -> {
                     RulesConfig updated = new RulesConfig();
