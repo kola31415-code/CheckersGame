@@ -331,7 +331,7 @@ public class MainActivity extends Activity {
         Thread worker = new Thread(() -> {
             GameEngine.Move suggestion = CheckersAI.chooseMove(position, 9);
             handler.post(() -> {
-                if (game != expected || gameFinished) return;
+                if (game != expected || gameFinished || boardView == null) return;
                 hintThinking = false;
                 hintMove = suggestion;
                 refreshGameScreen();
@@ -466,7 +466,7 @@ public class MainActivity extends Activity {
         Thread worker = new Thread(() -> {
             GameEngine.Move move = CheckersAI.chooseMove(searchPosition, searchLevel);
             handler.post(() -> {
-                if (game != expectedGame || gameFinished || !isComputerTurn()) return;
+                if (game != expectedGame || gameFinished || boardView == null || !isComputerTurn()) return;
                 computerThinking = false;
                 if (move == null) {
                     finishGame();
