@@ -19,6 +19,7 @@ import android.view.Window;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -64,6 +65,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         boardTheme = preferences.getInt("boardTheme", 0);
+        migrateStatisticsToComputerOnly();
         Window window = getWindow();
         window.setStatusBarColor(BG);
         window.setNavigationBarColor(BG);
@@ -178,12 +180,117 @@ public class MainActivity extends Activity {
                 }).show();
     }
 
+    private void migrateStatisticsToComputerOnly() {
+        if (preferences.getBoolean("statsComputerOnly_v1", false)) return;
+        // Older versions mixed local two-player results with computer games,
+        // so their totals cannot be separated reliably.
+        preferences.edit().putInt("statsPlayed", 0).putInt("statsWhite", 0)
+                .putInt("statsBlack", 0).putInt("statsDraws", 0)
+                .putBoolean("statsComputerOnly_v1", true).apply();
+    }
+
+    private RulesConfig loadRules(String prefix, RulesConfig fallback) {
+        RulesConfig base = fallback == null ? RulesConfig.defaults() : fallback.copy();
+        base.mandatoryCapture = preferences.getBoolean(prefix + "mandatoryCapture", base.mandatoryCapture);
+        base.menCaptureBackward = preferences.getBoolean(prefix + "menCaptureBackward", base.menCaptureBackward);
+        base.turkishStrike = preferences.getBoolean(prefix + "turkishStrike", base.turkishStrike);
+        base.promotionContinuesAsKing = preferences.getBoolean(prefix + "promotionContinuesAsKing", base.promotionContinuesAsKing);
+        base.majorityCapture = preferences.getBoolean(prefix + "majorityCapture", base.majorityCapture);
+        return base;
+    }
+
+    private RulesConfig loadGlobalRules() {
+        return loadRules("rule_", RulesConfig.defaults());
+    }
+
+    private void saveRules(SharedPreferences.Editor editor, String prefix, RulesConfig rules) {
+        editor.putBoolean(prefix + "mandatoryCapture", rules.mandatoryCapture);
+        editor.putBoolean(prefix + "menCaptureBackward", rules.menCaptureBackward);
+        editor.putBoolean(prefix + "turkishStrike", rules.turkishStrike);
+        editor.putBoolean(prefix + "promotionContinuesAsKing", rules.promotionContinuesAsKing);
+        editor.putBoolean(prefix + "majorityCapture", rules.majorityCapture);
+    }
+
+    private Switch addRuleSwitch(LinearLayout content, String title, String description, boolean checked) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(10), dp(8), dp(10));
+
+        LinearLayout textColumn = new LinearLayout(this);
+        textColumn.setOrientation(LinearLayout.VERTICAL);
+        TextView heading = label(title, 15, TEXT, true);
+        heading.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        TextView detail = label(description, 12, MUTED, false);
+        detail.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        detail.setPadding(0, dp(3), dp(8), 0);
+        textColumn.addView(heading);
+        textColumn.addView(detail);
+        row.addView(textColumn, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        Switch toggle = new Switch(this);
+        toggle.setChecked(checked);
+        row.addView(toggle, new LinearLayout.LayoutParams(-2, -2));
+        content.addView(row, new LinearLayout.LayoutParams(-1, -2));
+
+        View divider = new View(this);
+        divider.setBackgroundColor(0xff26372b);
+        content.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+        return toggle;
+    }
+
+    private void showRuleSettings() {
+        RulesConfig current = loadGlobalRules();
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(8), dp(4), dp(8), dp(4));
+        GradientDrawable panelBackground = new GradientDrawable();
+        panelBackground.setColor(0xff101a13);
+        panelBackground.setCornerRadius(dp(18));
+        panelBackground.setStroke(dp(1), 0xff344b38);
+        panel.setBackground(panelBackground);
+
+        TextView note = label("Эти параметры применяются к новым партиям. Уже сохранённая партия продолжит играть по прежним правилам.",
+                12, MUTED, false);
+        note.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        note.setPadding(dp(12), dp(10), dp(12), dp(12));
+        panel.addView(note);
+
+        Switch mandatory = addRuleSwitch(panel, "Обязательное взятие",
+                "Нужно брать шашку, если есть такая возможность.", current.mandatoryCapture);
+        Switch backward = addRuleSwitch(panel, "Взятие назад простой шашкой",
+                "Разрешает простой шашке брать по диагонали назад.", current.menCaptureBackward);
+        Switch turkish = addRuleSwitch(panel, "Турецкий удар",
+                "Побитые шашки остаются преградой для дамки до конца хода.", current.turkishStrike);
+        Switch promotion = addRuleSwitch(panel, "Продолжать бой после превращения",
+                "Достигнув края доски во время взятия, шашка продолжает как дамка.", current.promotionContinuesAsKing);
+        Switch majority = addRuleSwitch(panel, "Максимальное взятие",
+                "Нужно выбирать вариант, в котором берётся больше всего шашек.", current.majorityCapture);
+
+        new AlertDialog.Builder(this).setTitle("Правила игры")
+                .setView(panel)
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Сохранить", (dialog, which) -> {
+                    RulesConfig updated = new RulesConfig();
+                    updated.mandatoryCapture = mandatory.isChecked();
+                    updated.menCaptureBackward = backward.isChecked();
+                    updated.turkishStrike = turkish.isChecked();
+                    updated.promotionContinuesAsKing = promotion.isChecked();
+                    updated.majorityCapture = majority.isChecked();
+                    SharedPreferences.Editor editor = preferences.edit();
+                    saveRules(editor, "rule_", updated);
+                    editor.apply();
+                    Toast.makeText(this, "Правила сохранены для новых партий", Toast.LENGTH_SHORT).show();
+                }).show();
+    }
+
     private void showStatistics() {
         int played = preferences.getInt("statsPlayed", 0);
         int white = preferences.getInt("statsWhite", 0);
         int black = preferences.getInt("statsBlack", 0);
         int draws = preferences.getInt("statsDraws", 0);
-        String stats = "Сыграно партий: " + played + "\n\n"
+        String stats = "Партии против компьютера\n\n"
+                + "Сыграно партий: " + played + "\n"
                 + "Побед белых: " + white + "\n"
                 + "Побед чёрных: " + black + "\n"
                 + "Ничьих: " + draws;
@@ -199,6 +306,7 @@ public class MainActivity extends Activity {
     }
 
     private void recordResult(int result) {
+        if (!vsComputer) return;
         preferences.edit().putInt("statsPlayed", preferences.getInt("statsPlayed", 0) + 1)
                 .putInt(result == 1 ? "statsWhite" : result == -1 ? "statsBlack" : "statsDraws",
                         preferences.getInt(result == 1 ? "statsWhite" : result == -1 ? "statsBlack" : "statsDraws", 0) + 1)
@@ -217,16 +325,7 @@ public class MainActivity extends Activity {
     }
 
     private void showRules() {
-        String rules = "• Белые ходят первыми.\n\n"
-                + "• Простая шашка ходит по диагонали вперёд на одну клетку.\n\n"
-                + "• Простая шашка может брать вперёд и назад. Взятие обязательно.\n\n"
-                + "• Дамка ходит и берёт по диагонали на любое расстояние.\n\n"
-                + "• После взятия нужно продолжать, пока есть возможность.\n\n"
-                + "• Если шашка достигает последнего ряда во время взятия, она становится дамкой и продолжает бой как дамка.\n\n"
-                + "• Побитые шашки остаются на доске до конца хода и могут блокировать путь дамки (правило турецкого удара).\n\n"
-                + "• При нескольких вариантах взятия можно выбрать любой.";
-        new AlertDialog.Builder(this).setTitle("Правила русских шашек")
-                .setMessage(rules).setPositiveButton("Понятно", null).show();
+        showRuleSettings();
     }
 
     private void chooseSide() {
@@ -252,7 +351,7 @@ public class MainActivity extends Activity {
         vsComputer = againstComputer;
         humanSide = side;
         difficulty = level;
-        game = new GameEngine();
+        game = new GameEngine(loadGlobalRules());
         history.clear();
         history.add(new Snapshot(game.serialize(), game.turn, "Начало партии"));
         clearSelection();
@@ -414,7 +513,7 @@ public class MainActivity extends Activity {
         int target = history.size() - 1 - steps;
         Snapshot snapshot = history.get(target);
         while (history.size() > target + 1) history.remove(history.size() - 1);
-        game = GameEngine.fromSaved(snapshot.board, snapshot.turn);
+        game = GameEngine.fromSaved(snapshot.board, snapshot.turn, game.rules);
         clearSelection();
         hintMove = null;
         hintThinking = false;
@@ -578,7 +677,8 @@ public class MainActivity extends Activity {
     private void continueSavedGame() {
         String encoded = preferences.getString("board", "");
         int nextTurn = preferences.getInt("turn", 1);
-        GameEngine restored = GameEngine.fromSaved(encoded, nextTurn);
+        RulesConfig savedRules = loadRules("gameRule_", loadGlobalRules());
+        GameEngine restored = GameEngine.fromSaved(encoded, nextTurn, savedRules);
         if (restored == null) {
             showMainMenu();
             return;
@@ -631,15 +731,16 @@ public class MainActivity extends Activity {
             savedHistory.append(snapshot.board).append(':').append(snapshot.turn)
                     .append(':').append(snapshot.moveLabel.replace(";", ","));
         }
-        preferences.edit()
+        SharedPreferences.Editor editor = preferences.edit()
                 .putBoolean("active", active && !gameFinished)
                 .putString("board", game.serialize())
                 .putInt("turn", game.turn)
                 .putBoolean("vsComputer", vsComputer)
                 .putInt("humanSide", humanSide)
                 .putInt("difficulty", difficulty)
-                .putString("history", savedHistory.toString())
-                .apply();
+                .putString("history", savedHistory.toString());
+        saveRules(editor, "gameRule_", game.rules);
+        editor.apply();
     }
 
     @Override protected void onPause() {
