@@ -183,9 +183,9 @@ public class MainActivity extends Activity {
         int white = preferences.getInt("statsWhite", 0);
         int black = preferences.getInt("statsBlack", 0);
         int draws = preferences.getInt("statsDraws", 0);
-        String stats = "Сыграно партий: " + played + "\\n\\n"
-                + "Побед белых: " + white + "\\n"
-                + "Побед чёрных: " + black + "\\n"
+        String stats = "Сыграно партий: " + played + "\n\n"
+                + "Побед белых: " + white + "\n"
+                + "Побед чёрных: " + black + "\n"
                 + "Ничьих: " + draws;
         new AlertDialog.Builder(this).setTitle("Статистика")
                 .setMessage(stats).setPositiveButton("Закрыть", null)
