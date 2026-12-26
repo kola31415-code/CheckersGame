@@ -427,37 +427,61 @@ public class MainActivity extends Activity {
     }
 
     private void applyMove(GameEngine.Move move) {
+        String notation = moveNotation(move);
         game.apply(move);
-        history.add(new Snapshot(game.serialize(), game.turn));
+        hintMove = null;
+        history.add(new Snapshot(game.serialize(), game.turn, notation));
         if (history.size() > 101) history.remove(0);
         clearSelection();
         computerThinking = false;
         saveGame(true);
-        if (game.legalMoves().isEmpty()) finishGame();
-        else {
-            refreshGameScreen();
-            runComputerIfNeeded();
+        checkGameEndOrContinue();
+    }
+
+    private void checkGameEndOrContinue() {
+        if (game.legalMoves().isEmpty()) {
+            finishGame();
+            return;
         }
+        int repetitions = 0;
+        String current = game.serialize();
+        for (Snapshot snapshot : history) {
+            if (snapshot.turn == game.turn && snapshot.board.equals(current)) repetitions++;
+        }
+        if (repetitions >= 3) {
+            finishDraw("Одна и та же позиция повторилась три раза.");
+            return;
+        }
+        refreshGameScreen();
+        runComputerIfNeeded();
     }
 
     private void runComputerIfNeeded() {
-        if (!isComputerTurn() || gameFinished || game == null) return;
+        if (!isComputerTurn() || gameFinished || game == null || computerThinking) return;
         computerThinking = true;
         refreshGameScreen();
         final GameEngine expectedGame = game;
-        handler.postDelayed(() -> {
-            if (game != expectedGame || gameFinished || !isComputerTurn()) return;
-            GameEngine.Move move = CheckersAI.chooseMove(expectedGame, difficulty);
-            computerThinking = false;
-            if (move != null) {
-                expectedGame.apply(move);
-                history.add(new Snapshot(expectedGame.serialize(), expectedGame.turn));
+        final GameEngine searchPosition = game.copy();
+        final int searchLevel = difficulty;
+        Thread worker = new Thread(() -> {
+            GameEngine.Move move = CheckersAI.chooseMove(searchPosition, searchLevel);
+            handler.post(() -> {
+                if (game != expectedGame || gameFinished || !isComputerTurn()) return;
+                computerThinking = false;
+                if (move == null) {
+                    finishGame();
+                    return;
+                }
+                String notation = moveNotation(move);
+                game.apply(move);
+                history.add(new Snapshot(game.serialize(), game.turn, notation));
                 if (history.size() > 101) history.remove(0);
                 saveGame(true);
-                if (expectedGame.legalMoves().isEmpty()) finishGame();
-                else refreshGameScreen();
-            } else finishGame();
-        }, 280);
+                checkGameEndOrContinue();
+            });
+        }, "CheckersAI");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     private boolean isComputerTurn() {
@@ -480,6 +504,18 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private void finishDraw(String reason) {
+        gameFinished = true;
+        computerThinking = false;
+        saveGame(false);
+        refreshGameScreen();
+        new AlertDialog.Builder(this).setTitle("Ничья")
+                .setMessage(reason)
+                .setPositiveButton("Новая партия", (dialog, which) -> startGame(vsComputer, humanSide, difficulty))
+                .setNegativeButton("В меню", (dialog, which) -> showMainMenu())
+                .setCancelable(false).show();
+    }
+
     private void continueSavedGame() {
         String encoded = preferences.getString("board", "");
         int nextTurn = preferences.getInt("turn", 1);
@@ -491,12 +527,16 @@ public class MainActivity extends Activity {
         game = restored;
         vsComputer = preferences.getBoolean("vsComputer", true);
         humanSide = preferences.getInt("humanSide", 1);
-        difficulty = preferences.getInt("difficulty", 1);
+        int savedDifficulty = preferences.getInt("difficulty", 5);
+        difficulty = savedDifficulty <= 2 ? Math.max(1, savedDifficulty * 4 + 1)
+                : Math.max(1, Math.min(9, savedDifficulty));
         readHistory(preferences.getString("history", ""));
         if (history.isEmpty() || !history.get(history.size() - 1).board.equals(encoded)) {
-            history.add(new Snapshot(encoded, nextTurn));
+            history.add(new Snapshot(encoded, nextTurn, "Продолжение"));
         }
         clearSelection();
+        hintMove = null;
+        hintThinking = false;
         gameFinished = false;
         computerThinking = false;
         showGameScreen();
@@ -509,12 +549,17 @@ public class MainActivity extends Activity {
         if (stored == null || stored.isEmpty()) return;
         String[] entries = stored.split(";");
         for (String entry : entries) {
-            int split = entry.lastIndexOf(':');
-            if (split != 64) continue;
+            int first = entry.indexOf(':');
+            if (first != 64) continue;
+            int second = entry.indexOf(':', first + 1);
             try {
-                String board = entry.substring(0, split);
-                int nextTurn = Integer.parseInt(entry.substring(split + 1));
-                if (GameEngine.fromSaved(board, nextTurn) != null) history.add(new Snapshot(board, nextTurn));
+                String encodedBoard = entry.substring(0, first);
+                String turnText = second < 0 ? entry.substring(first + 1) : entry.substring(first + 1, second);
+                String moveLabel = second < 0 ? "" : entry.substring(second + 1);
+                int nextTurn = Integer.parseInt(turnText);
+                if (GameEngine.fromSaved(encodedBoard, nextTurn) != null) {
+                    history.add(new Snapshot(encodedBoard, nextTurn, moveLabel));
+                }
             } catch (NumberFormatException ignored) { }
         }
     }
@@ -524,7 +569,8 @@ public class MainActivity extends Activity {
         StringBuilder savedHistory = new StringBuilder();
         for (Snapshot snapshot : history) {
             if (savedHistory.length() > 0) savedHistory.append(';');
-            savedHistory.append(snapshot.board).append(':').append(snapshot.turn);
+            savedHistory.append(snapshot.board).append(':').append(snapshot.turn)
+                    .append(':').append(snapshot.moveLabel.replace(";", ","));
         }
         preferences.edit()
                 .putBoolean("active", active && !gameFinished)
@@ -552,8 +598,12 @@ public class MainActivity extends Activity {
     private final class BoardView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
-        private final int lightSquare = 0xffe6ddc9;
-        private final int darkSquare = 0xff456b5c;
+        private int lightSquare() {
+            return boardTheme == 1 ? 0xffead9b7 : boardTheme == 2 ? 0xffdce7ed : 0xffe6ddc9;
+        }
+        private int darkSquare() {
+            return boardTheme == 1 ? 0xff916a47 : boardTheme == 2 ? 0xff526f91 : 0xff456b5c;
+        }
         private final boolean flipped = vsComputer && humanSide == -1;
 
         BoardView() {
@@ -579,7 +629,7 @@ public class MainActivity extends Activity {
                     int row = flipped ? 7 - dr : dr;
                     int col = flipped ? 7 - dc : dc;
                     float x = left + dc * cell, y = top + dr * cell;
-                    paint.setColor((dr + dc) % 2 == 0 ? lightSquare : darkSquare);
+                    paint.setColor((dr + dc) % 2 == 0 ? lightSquare() : darkSquare());
                     canvas.drawRect(x, y, x + cell, y + cell, paint);
                     if (row == selectedRow && col == selectedCol) {
                         paint.setColor(0x8879b88c);
@@ -589,6 +639,17 @@ public class MainActivity extends Activity {
                 }
             }
 
+            if (hintMove != null && !hintMove.path.isEmpty()) {
+                GameEngine.Cell target = hintMove.path.get(0);
+                int dr = flipped ? 7 - target.row : target.row;
+                int dc = flipped ? 7 - target.col : target.col;
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(Math.max(dp(2), cell * 0.045f));
+                paint.setColor(0xffffc45d);
+                canvas.drawCircle(left + (dc + 0.5f) * cell,
+                        top + (dr + 0.5f) * cell, cell * 0.28f, paint);
+                paint.setStyle(Paint.Style.FILL);
+            }
             if (selectedMoves != null) {
                 for (GameEngine.Move move : selectedMoves) {
                     if (selectedStep < move.path.size()) {
