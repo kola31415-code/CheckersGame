@@ -1,129 +1,553 @@
 package com.checkersgame;
 
-import android.app.*;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
-import android.graphics.*;
-import android.view.*;
-import android.widget.*;
-import java.util.*;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.Window;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
 
 public class MainActivity extends Activity {
-    int[][] b=new int[8][8];
-    int turn=1, sr=-1, sc=-1;
-    boolean chain=false, computer=false, busy=false;
-    Board board; TextView status;
-    final int[] dr={-1,-1,1,1}, dc={-1,1,-1,1};
-    public void onCreate(Bundle s){super.onCreate(s); menu();}
-    void menu(){
-        new AlertDialog.Builder(this).setTitle("CheckersGame")
-          .setItems(new String[]{"Два игрока","Против компьютера"},(d,i)->{computer=i==1; start();})
-          .setCancelable(false).show();
+    private static final String PREFS = "checkers_local_game";
+    private static final int BG = 0xff101c1a;
+    private static final int PANEL = 0xff1a2b27;
+    private static final int ACCENT = 0xffa7c7a6;
+    private static final int TEXT = 0xfff2eee4;
+    private static final int MUTED = 0xffb3c0b7;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final ArrayList<Snapshot> history = new ArrayList<>();
+    private SharedPreferences preferences;
+    private GameEngine game;
+    private BoardView boardView;
+    private TextView statusView;
+    private Button undoButton;
+    private ArrayList<GameEngine.Move> selectedMoves;
+    private int selectedRow = -1, selectedCol = -1, selectedStep = 0;
+    private boolean vsComputer = true;
+    private int humanSide = 1;
+    private int difficulty = 1;
+    private boolean computerThinking = false;
+    private boolean gameFinished = false;
+
+    private static final class Snapshot {
+        final String board;
+        final int turn;
+        Snapshot(String board, int turn) { this.board = board; this.turn = turn; }
     }
-    void start(){
-        b=new int[8][8]; turn=1; sr=sc=-1; chain=busy=false;
-        for(int r=0;r<8;r++) for(int c=0;c<8;c++)
-            if((r+c)%2==1) b[r][c]=r<3?-1:r>4?1:0;
-        LinearLayout l=new LinearLayout(this); l.setOrientation(1);
-        l.setBackgroundColor(0xff242424);
-        status=new TextView(this); status.setTextColor(-1); status.setTextSize(20);
-        status.setGravity(17); l.addView(status);
-        board=new Board(); l.addView(board,new LinearLayout.LayoutParams(-1,0,1));
-        Button reset=new Button(this); reset.setText("Новая игра"); reset.setOnClickListener(v->{busy=false; menu();}); l.addView(reset);
-        setContentView(l); update();
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
+        Window window = getWindow();
+        window.setStatusBarColor(BG);
+        window.setNavigationBarColor(BG);
+        showMainMenu();
     }
-    static class Move {
-        int r,c,x,y,cr,cc;
-        Move(int r,int c,int x,int y,int cr,int cc){this.r=r;this.c=c;this.x=x;this.y=y;this.cr=cr;this.cc=cc;}
-        boolean capture(){return cr>=0;}
+
+    private int dp(float value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
-    boolean in(int r,int c){return r>=0&&r<8&&c>=0&&c<8;}
-    ArrayList<Move> moves(int r,int c,boolean capture){
-        ArrayList<Move> a=new ArrayList<>(); int p=b[r][c]; if(p==0)return a;
-        for(int k=0;k<4;k++){
-            int u=dr[k],v=dc[k],x=r+u,y=c+v;
-            if(Math.abs(p)==2){
-                int er=-1,ec=-1;
-                while(in(x,y)){
-                    if(b[x][y]!=0){
-                        if(!capture||er!=-1||b[x][y]*p>0)break;
-                        er=x;ec=y;
-                    }else if(capture&&er!=-1)a.add(new Move(r,c,x,y,er,ec));
-                    else if(!capture)a.add(new Move(r,c,x,y,-1,-1));
-                    x+=u;y+=v;
-                }
-            }else if(capture){
-                int xx=x+u,yy=y+v;
-                if(in(xx,yy)&&b[x][y]*p<0&&b[xx][yy]==0)a.add(new Move(r,c,xx,yy,x,y));
-            }else if(u==-Integer.signum(p)&&in(x,y)&&b[x][y]==0)
-                a.add(new Move(r,c,x,y,-1,-1));
+
+    private TextView label(String value, int size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setGravity(Gravity.CENTER);
+        view.setTypeface(Typeface.DEFAULT, bold ? Typeface.BOLD : Typeface.NORMAL);
+        return view;
+    }
+
+    private Button makeButton(String title, boolean primary, Runnable action) {
+        Button button = new Button(this);
+        button.setText(title);
+        button.setTextSize(16);
+        button.setAllCaps(false);
+        button.setTextColor(primary ? 0xff13211c : TEXT);
+        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        button.setMinHeight(dp(54));
+        button.setPadding(dp(14), dp(10), dp(14), dp(10));
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(primary ? ACCENT : PANEL);
+        shape.setCornerRadius(dp(16));
+        button.setBackground(shape);
+        button.setOnClickListener(v -> action.run());
+        return button;
+    }
+
+    private void showMainMenu() {
+        handler.removeCallbacksAndMessages(null);
+        boardView = null;
+        statusView = null;
+        undoButton = null;
+        computerThinking = false;
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(BG);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(dp(22), dp(28), dp(22), dp(24));
+        scroll.addView(root);
+
+        TextView eyebrow = label("OFFLINE · БЕЗ РЕКЛАМЫ", 12, ACCENT, true);
+        eyebrow.setLetterSpacing(0.12f);
+        root.addView(eyebrow, new LinearLayout.LayoutParams(-1, dp(34)));
+        TextView title = label("ШАШКИ", 34, TEXT, true);
+        title.setLetterSpacing(0.08f);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, dp(58));
+        titleParams.bottomMargin = dp(6);
+        root.addView(title, titleParams);
+        root.addView(label("Классическая игра. Всё хранится на устройстве.", 14, MUTED, false),
+                new LinearLayout.LayoutParams(-1, dp(36)));
+
+        boolean saved = preferences.getBoolean("active", false)
+                && !preferences.getString("board", "").isEmpty();
+        if (saved) addMenuButton(root, "Продолжить партию", true, this::continueSavedGame, 22);
+        addMenuButton(root, "Играть против компьютера", true, this::chooseSide, 14);
+        addMenuButton(root, "Игра вдвоём на одном устройстве", false,
+                () -> startGame(false, 1, 1), 14);
+
+        TextView note = label("Белые ходят первыми · Русские шашки · Автосохранение", 12, MUTED, false);
+        LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, dp(50));
+        noteParams.topMargin = dp(18);
+        root.addView(note, noteParams);
+        setContentView(scroll);
+    }
+
+    private void addMenuButton(LinearLayout root, String text, boolean primary, Runnable action, int topMargin) {
+        Button button = makeButton(text, primary, action);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(58));
+        params.topMargin = dp(topMargin);
+        root.addView(button, params);
+    }
+
+    private void chooseSide() {
+        new AlertDialog.Builder(this)
+                .setTitle("За кого играть?")
+                .setItems(new String[]{"Белыми — первый ход", "Чёрными — компьютер начнёт"}, (dialog, which) -> {
+                    int side = which == 0 ? 1 : -1;
+                    chooseDifficulty(side);
+                }).show();
+    }
+
+    private void chooseDifficulty(int side) {
+        new AlertDialog.Builder(this)
+                .setTitle("Сложность компьютера")
+                .setItems(new String[]{"Лёгкая", "Средняя", "Сложная"}, (dialog, which) ->
+                        startGame(true, side, which)).show();
+    }
+
+    private void startGame(boolean againstComputer, int side, int level) {
+        handler.removeCallbacksAndMessages(null);
+        vsComputer = againstComputer;
+        humanSide = side;
+        difficulty = level;
+        game = new GameEngine();
+        history.clear();
+        history.add(new Snapshot(game.serialize(), game.turn));
+        clearSelection();
+        computerThinking = false;
+        gameFinished = false;
+        saveGame(true);
+        showGameScreen();
+        refreshGameScreen();
+        runComputerIfNeeded();
+    }
+
+    private void showGameScreen() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(14), dp(8), dp(14), dp(12));
+        root.setBackgroundColor(BG);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = label("CHECKERS", 19, TEXT, true);
+        title.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        title.setLetterSpacing(0.08f);
+        header.addView(title, new LinearLayout.LayoutParams(0, dp(46), 1));
+        Button menu = makeButton("Меню", false, () -> {
+            saveGame(!gameFinished);
+            showMainMenu();
+        });
+        menu.setTextSize(13);
+        menu.setMinHeight(dp(40));
+        header.addView(menu, new LinearLayout.LayoutParams(dp(88), dp(40)));
+        root.addView(header);
+
+        statusView = label("", 16, TEXT, true);
+        GradientDrawable statusBg = new GradientDrawable();
+        statusBg.setColor(PANEL);
+        statusBg.setCornerRadius(dp(14));
+        statusView.setBackground(statusBg);
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, dp(48));
+        statusParams.topMargin = dp(6);
+        statusParams.bottomMargin = dp(8);
+        root.addView(statusView, statusParams);
+
+        boardView = new BoardView();
+        LinearLayout.LayoutParams boardParams = new LinearLayout.LayoutParams(-1, 0, 1f);
+        boardParams.topMargin = dp(2);
+        boardParams.bottomMargin = dp(8);
+        root.addView(boardView, boardParams);
+
+        LinearLayout controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.HORIZONTAL);
+        undoButton = makeButton("↶ Отмена", false, this::undoMove);
+        Button restart = makeButton("Новая", false, this::confirmNewGame);
+        Button home = makeButton("Меню", false, () -> {
+            saveGame(!gameFinished);
+            showMainMenu();
+        });
+        addControl(controls, undoButton);
+        addControl(controls, restart);
+        addControl(controls, home);
+        root.addView(controls, new LinearLayout.LayoutParams(-1, dp(52)));
+        setContentView(root);
+    }
+
+    private void addControl(LinearLayout row, Button button) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1f);
+        params.leftMargin = dp(3);
+        params.rightMargin = dp(3);
+        row.addView(button, params);
+        button.setTextSize(13);
+        button.setPadding(dp(4), dp(4), dp(4), dp(4));
+    }
+
+    private void refreshGameScreen() {
+        if (game == null || statusView == null) return;
+        String sideName = game.turn == 1 ? "белые" : "чёрные";
+        if (gameFinished) statusView.setText("Партия завершена");
+        else if (computerThinking) statusView.setText("Компьютер думает…");
+        else if (vsComputer && game.turn != humanSide) statusView.setText("Ход компьютера · " + sideName);
+        else if (vsComputer) statusView.setText("Ваш ход · " + sideName);
+        else statusView.setText("Ход: " + sideName);
+        if (undoButton != null) {
+            undoButton.setEnabled(canUndo());
+            undoButton.setAlpha(canUndo() ? 1f : 0.42f);
         }
-        return a;
+        if (boardView != null) boardView.invalidate();
     }
-    ArrayList<Move> legal(){
-        ArrayList<Move> a=new ArrayList<>();
-        if(chain)return moves(sr,sc,true);
-        for(int r=0;r<8;r++)for(int c=0;c<8;c++)if(b[r][c]*turn>0)a.addAll(moves(r,c,true));
-        if(!a.isEmpty())return a;
-        for(int r=0;r<8;r++)for(int c=0;c<8;c++)if(b[r][c]*turn>0)a.addAll(moves(r,c,false));
-        return a;
+
+    private boolean canUndo() {
+        if (game == null || history.size() <= 1 || gameFinished) return false;
+        if (!vsComputer) return true;
+        int steps = game.turn == humanSide ? 2 : 1;
+        return history.size() - 1 >= steps;
     }
-    void play(Move m){
-        int p=b[m.r][m.c]; b[m.r][m.c]=0; b[m.x][m.y]=p;
-        if(m.capture())b[m.cr][m.cc]=0;
-        if(Math.abs(p)==1&&((p>0&&m.x==0)||(p<0&&m.x==7)))b[m.x][m.y]=p*2;
-        sr=m.x;sc=m.y;
-        if(m.capture()&&!moves(sr,sc,true).isEmpty()){chain=true;update();return;}
-        chain=false;sr=sc=-1;turn=-turn;update();
-        if(computer&&turn==-1&&!legal().isEmpty()){
-            busy=true; Board current=board;
-            current.postDelayed(()->{if(board!=current||!busy)return; busy=false; bot();},350);
-        }
+
+    private void undoMove() {
+        if (!canUndo()) return;
+        handler.removeCallbacksAndMessages(null);
+        computerThinking = false;
+        int steps = vsComputer && game.turn == humanSide ? 2 : 1;
+        int target = history.size() - 1 - steps;
+        Snapshot snapshot = history.get(target);
+        while (history.size() > target + 1) history.remove(history.size() - 1);
+        game = GameEngine.fromSaved(snapshot.board, snapshot.turn);
+        clearSelection();
+        gameFinished = false;
+        saveGame(true);
+        refreshGameScreen();
     }
-    void bot(){
-        ArrayList<Move>a=legal();if(a.isEmpty())return;
-        Move best=a.get(new Random().nextInt(a.size()));
-        for(Move m:a)if(m.capture()&&(!best.capture()||Math.abs(b[m.cr][m.cc])>Math.abs(b[best.cr][best.cc])))best=m;
-        play(best);
-        if(chain){busy=true;Board current=board;current.postDelayed(()->{if(board==current&&busy){busy=false;bot();}},300);}
+
+    private void confirmNewGame() {
+        new AlertDialog.Builder(this)
+                .setTitle("Новая партия")
+                .setMessage("Начать заново? Текущая партия будет заменена.")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Начать", (dialog, which) -> startGame(vsComputer, humanSide, difficulty))
+                .show();
     }
-    void update(){
-        if(board==null)return;
-        if(legal().isEmpty())status.setText("Победили "+(turn==1?"чёрные":"белые"));
-        else status.setText("Ход: "+(turn==1?"белые":"чёрные")+(chain?" — продолжите взятие":""));
-        board.invalidate();
+
+    private void clearSelection() {
+        selectedMoves = null;
+        selectedRow = selectedCol = -1;
+        selectedStep = 0;
     }
-    class Board extends View{
-        Paint p=new Paint(1);
-        Board(){super(MainActivity.this);}
-        protected void onDraw(Canvas canvas){
-            float s=Math.min(getWidth(),getHeight())/8f;
-            float ox=(getWidth()-8*s)/2,oy=(getHeight()-8*s)/2;
-            ArrayList<Move> a=legal();
-            for(int r=0;r<8;r++)for(int c=0;c<8;c++){
-                float x=ox+c*s,y=oy+r*s;
-                p.setColor((r+c)%2==0?0xffead9b7:0xff916a47);
-                canvas.drawRect(x,y,x+s,y+s,p);
-                if(r==sr&&c==sc){p.setColor(0xffe6b849);canvas.drawRect(x,y,x+s,y+s,p);}
-                int v=b[r][c];
-                if(v!=0){
-                    p.setColor(0xff30291f);canvas.drawCircle(x+s/2,y+s/2,s*.40f,p);
-                    p.setColor(v>0?0xfffaf3df:0xff292929);canvas.drawCircle(x+s/2,y+s/2,s*.36f,p);
-                    p.setColor(v>0?0xffb5a689:0xff777777);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(s*.025f);
-                    canvas.drawCircle(x+s/2,y+s/2,s*.26f,p);p.setStyle(Paint.Style.FILL);
-                    if(Math.abs(v)==2){p.setColor(0xffd7a928);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(s*.38f);canvas.drawText("★",x+s/2,y+s*.64f,p);}
+
+    private void onBoardTap(int row, int col) {
+        if (game == null || gameFinished || computerThinking || isComputerTurn()) return;
+
+        if (selectedMoves != null && !selectedMoves.isEmpty()) {
+            ArrayList<GameEngine.Move> matching = new ArrayList<>();
+            for (GameEngine.Move move : selectedMoves) {
+                if (move.path.size() > selectedStep) {
+                    GameEngine.Cell next = move.path.get(selectedStep);
+                    if (next.row == row && next.col == col) matching.add(move);
                 }
             }
-            for(Move m:a)if(m.r==sr&&m.c==sc){p.setColor(0xff81c76a);canvas.drawCircle(ox+(m.y+.5f)*s,oy+(m.x+.5f)*s,s*.10f,p);}
+            if (!matching.isEmpty()) {
+                selectedMoves = matching;
+                selectedStep++;
+                selectedRow = row;
+                selectedCol = col;
+                GameEngine.Move complete = null;
+                for (GameEngine.Move move : matching) {
+                    if (move.path.size() == selectedStep) { complete = move; break; }
+                }
+                if (complete != null) applyMove(complete);
+                else if (boardView != null) boardView.invalidate();
+                return;
+            }
+            if (selectedStep > 0) return;
         }
-        public boolean onTouchEvent(MotionEvent e){
-            if(e.getAction()!=MotionEvent.ACTION_UP)return true;
-            if(busy||(computer&&turn==-1))return true;
-            float s=Math.min(getWidth(),getHeight())/8f;
-            float x=e.getX()-(getWidth()-8*s)/2,y=e.getY()-(getHeight()-8*s)/2;
-            if(x<0||y<0)return true;int c=(int)(x/s),r=(int)(y/s);if(!in(r,c))return true;
-            ArrayList<Move>a=legal();
-            for(Move m:a)if(m.r==sr&&m.c==sc&&m.x==r&&m.y==c){play(m);return true;}
-            if(!chain&&b[r][c]*turn>0){sr=r;sc=c;invalidate();}
+
+        if (game.board[row][col] * game.turn > 0) {
+            ArrayList<GameEngine.Move> moves = game.legalMoves();
+            ArrayList<GameEngine.Move> fromPiece = new ArrayList<>();
+            for (GameEngine.Move move : moves) {
+                if (move.fromRow == row && move.fromCol == col) fromPiece.add(move);
+            }
+            if (!fromPiece.isEmpty()) {
+                selectedMoves = fromPiece;
+                selectedRow = row;
+                selectedCol = col;
+                selectedStep = 0;
+            } else clearSelection();
+        } else clearSelection();
+        if (boardView != null) boardView.invalidate();
+    }
+
+    private void applyMove(GameEngine.Move move) {
+        game.apply(move);
+        history.add(new Snapshot(game.serialize(), game.turn));
+        if (history.size() > 101) history.remove(0);
+        clearSelection();
+        computerThinking = false;
+        saveGame(true);
+        if (game.legalMoves().isEmpty()) finishGame();
+        else {
+            refreshGameScreen();
+            runComputerIfNeeded();
+        }
+    }
+
+    private void runComputerIfNeeded() {
+        if (!isComputerTurn() || gameFinished || game == null) return;
+        computerThinking = true;
+        refreshGameScreen();
+        final GameEngine expectedGame = game;
+        handler.postDelayed(() -> {
+            if (game != expectedGame || gameFinished || !isComputerTurn()) return;
+            GameEngine.Move move = CheckersAI.chooseMove(expectedGame, difficulty);
+            computerThinking = false;
+            if (move != null) {
+                expectedGame.apply(move);
+                history.add(new Snapshot(expectedGame.serialize(), expectedGame.turn));
+                if (history.size() > 101) history.remove(0);
+                saveGame(true);
+                if (expectedGame.legalMoves().isEmpty()) finishGame();
+                else refreshGameScreen();
+            } else finishGame();
+        }, 280);
+    }
+
+    private boolean isComputerTurn() {
+        return vsComputer && game != null && game.turn != humanSide;
+    }
+
+    private void finishGame() {
+        gameFinished = true;
+        computerThinking = false;
+        int winner = -game.turn;
+        String winnerName = winner == 1 ? "Белые" : "Чёрные";
+        saveGame(false);
+        refreshGameScreen();
+        new AlertDialog.Builder(this)
+                .setTitle(winnerName + " победили")
+                .setMessage("У соперника не осталось допустимых ходов.")
+                .setPositiveButton("Новая партия", (dialog, which) -> startGame(vsComputer, humanSide, difficulty))
+                .setNegativeButton("В меню", (dialog, which) -> showMainMenu())
+                .setCancelable(false)
+                .show();
+    }
+
+    private void continueSavedGame() {
+        String encoded = preferences.getString("board", "");
+        int nextTurn = preferences.getInt("turn", 1);
+        GameEngine restored = GameEngine.fromSaved(encoded, nextTurn);
+        if (restored == null) {
+            showMainMenu();
+            return;
+        }
+        game = restored;
+        vsComputer = preferences.getBoolean("vsComputer", true);
+        humanSide = preferences.getInt("humanSide", 1);
+        difficulty = preferences.getInt("difficulty", 1);
+        readHistory(preferences.getString("history", ""));
+        if (history.isEmpty() || !history.get(history.size() - 1).board.equals(encoded)) {
+            history.add(new Snapshot(encoded, nextTurn));
+        }
+        clearSelection();
+        gameFinished = false;
+        computerThinking = false;
+        showGameScreen();
+        refreshGameScreen();
+        runComputerIfNeeded();
+    }
+
+    private void readHistory(String stored) {
+        history.clear();
+        if (stored == null || stored.isEmpty()) return;
+        String[] entries = stored.split(";");
+        for (String entry : entries) {
+            int split = entry.lastIndexOf(':');
+            if (split != 64) continue;
+            try {
+                String board = entry.substring(0, split);
+                int nextTurn = Integer.parseInt(entry.substring(split + 1));
+                if (GameEngine.fromSaved(board, nextTurn) != null) history.add(new Snapshot(board, nextTurn));
+            } catch (NumberFormatException ignored) { }
+        }
+    }
+
+    private void saveGame(boolean active) {
+        if (preferences == null || game == null) return;
+        StringBuilder savedHistory = new StringBuilder();
+        for (Snapshot snapshot : history) {
+            if (savedHistory.length() > 0) savedHistory.append(';');
+            savedHistory.append(snapshot.board).append(':').append(snapshot.turn);
+        }
+        preferences.edit()
+                .putBoolean("active", active && !gameFinished)
+                .putString("board", game.serialize())
+                .putInt("turn", game.turn)
+                .putBoolean("vsComputer", vsComputer)
+                .putInt("humanSide", humanSide)
+                .putInt("difficulty", difficulty)
+                .putString("history", savedHistory.toString())
+                .apply();
+    }
+
+    @Override protected void onPause() {
+        saveGame(!gameFinished);
+        super.onPause();
+    }
+
+    @Override public void onBackPressed() {
+        if (boardView != null && game != null) {
+            saveGame(!gameFinished);
+            showMainMenu();
+        } else super.onBackPressed();
+    }
+
+    private final class BoardView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private final int lightSquare = 0xffe6ddc9;
+        private final int darkSquare = 0xff456b5c;
+        private final boolean flipped = vsComputer && humanSide == -1;
+
+        BoardView() {
+            super(MainActivity.this);
+            setContentDescription("Шашечная доска 8 на 8");
+        }
+
+        private float boardSize() { return Math.max(0, Math.min(getWidth(), getHeight()) - dp(14)); }
+        private float boardLeft(float size) { return (getWidth() - size) / 2f; }
+        private float boardTop(float size) { return (getHeight() - size) / 2f; }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float size = boardSize();
+            if (size <= 0 || game == null) return;
+            float left = boardLeft(size), top = boardTop(size), cell = size / 8f;
+            rect.set(left - dp(4), top - dp(4), left + size + dp(4), top + size + dp(4));
+            paint.setColor(0xffc7b99f);
+            canvas.drawRoundRect(rect, dp(9), dp(9), paint);
+
+            for (int dr = 0; dr < 8; dr++) {
+                for (int dc = 0; dc < 8; dc++) {
+                    int row = flipped ? 7 - dr : dr;
+                    int col = flipped ? 7 - dc : dc;
+                    float x = left + dc * cell, y = top + dr * cell;
+                    paint.setColor((dr + dc) % 2 == 0 ? lightSquare : darkSquare);
+                    canvas.drawRect(x, y, x + cell, y + cell, paint);
+                    if (row == selectedRow && col == selectedCol) {
+                        paint.setColor(0x8879b88c);
+                        canvas.drawRect(x, y, x + cell, y + cell, paint);
+                    }
+                    drawPiece(canvas, game.board[row][col], x + cell / 2f, y + cell / 2f, cell);
+                }
+            }
+
+            if (selectedMoves != null) {
+                for (GameEngine.Move move : selectedMoves) {
+                    if (selectedStep < move.path.size()) {
+                        GameEngine.Cell target = move.path.get(selectedStep);
+                        int dr = flipped ? 7 - target.row : target.row;
+                        int dc = flipped ? 7 - target.col : target.col;
+                        paint.setColor(0xffd5e8bd);
+                        canvas.drawCircle(left + (dc + 0.5f) * cell,
+                                top + (dr + 0.5f) * cell, cell * 0.105f, paint);
+                    }
+                }
+            }
+        }
+
+        private void drawPiece(Canvas canvas, int value, float cx, float cy, float cell) {
+            if (value == 0) return;
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShadowLayer(dp(2), 0, dp(2), 0x66000000);
+            paint.setColor(0xff19211d);
+            canvas.drawCircle(cx, cy, cell * 0.405f, paint);
+            paint.clearShadowLayer();
+            paint.setColor(value > 0 ? 0xfff5f0e2 : 0xff242b28);
+            canvas.drawCircle(cx, cy - cell * 0.015f, cell * 0.355f, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f, cell * 0.025f));
+            paint.setColor(value > 0 ? 0xffc5b99f : 0xff65736b);
+            canvas.drawCircle(cx, cy - cell * 0.015f, cell * 0.275f, paint);
+            paint.setStyle(Paint.Style.FILL);
+            if (Math.abs(value) == 2) drawCrown(canvas, cx, cy, cell, value > 0);
+        }
+
+        private void drawCrown(Canvas canvas, float cx, float cy, float cell, boolean white) {
+            float s = cell * 0.22f;
+            Path crown = new Path();
+            crown.moveTo(cx - s, cy + s * 0.55f);
+            crown.lineTo(cx - s * 0.82f, cy - s * 0.55f);
+            crown.lineTo(cx - s * 0.27f, cy - s * 0.02f);
+            crown.lineTo(cx, cy - s * 0.95f);
+            crown.lineTo(cx + s * 0.27f, cy - s * 0.02f);
+            crown.lineTo(cx + s * 0.82f, cy - s * 0.55f);
+            crown.lineTo(cx + s, cy + s * 0.55f);
+            crown.close();
+            paint.setColor(white ? 0xff8a6a2c : 0xffe3bd5a);
+            canvas.drawPath(crown, paint);
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            if (event.getAction() != MotionEvent.ACTION_UP) return true;
+            float size = boardSize();
+            if (size <= 0) return true;
+            float left = boardLeft(size), top = boardTop(size), cell = size / 8f;
+            float x = event.getX() - left, y = event.getY() - top;
+            if (x < 0 || y < 0 || x >= size || y >= size) return true;
+            int displayCol = (int) (x / cell), displayRow = (int) (y / cell);
+            int row = flipped ? 7 - displayRow : displayRow;
+            int col = flipped ? 7 - displayCol : displayCol;
+            onBoardTap(row, col);
             return true;
         }
     }
