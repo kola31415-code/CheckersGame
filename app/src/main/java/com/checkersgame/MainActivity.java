@@ -20,6 +20,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 
@@ -38,6 +39,10 @@ public class MainActivity extends Activity {
     private BoardView boardView;
     private TextView statusView;
     private Button undoButton;
+    private Button hintButton;
+    private GameEngine.Move hintMove;
+    private boolean hintThinking = false;
+    private int boardTheme = 0;
     private ArrayList<GameEngine.Move> selectedMoves;
     private int selectedRow = -1, selectedCol = -1, selectedStep = 0;
     private boolean vsComputer = true;
@@ -49,12 +54,16 @@ public class MainActivity extends Activity {
     private static final class Snapshot {
         final String board;
         final int turn;
-        Snapshot(String board, int turn) { this.board = board; this.turn = turn; }
+        final String moveLabel;
+        Snapshot(String board, int turn, String moveLabel) {
+            this.board = board; this.turn = turn; this.moveLabel = moveLabel;
+        }
     }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
+        boardTheme = preferences.getInt("boardTheme", 0);
         Window window = getWindow();
         window.setStatusBarColor(BG);
         window.setNavigationBarColor(BG);
@@ -123,7 +132,9 @@ public class MainActivity extends Activity {
         if (saved) addMenuButton(root, "Продолжить партию", true, this::continueSavedGame, 22);
         addMenuButton(root, "Играть против компьютера", true, this::chooseSide, 14);
         addMenuButton(root, "Игра вдвоём на одном устройстве", false,
-                () -> startGame(false, 1, 1), 14);
+                () -> startGame(false, 1, 5), 14);
+        addMenuButton(root, "Оформление доски", false, this::chooseBoardTheme, 14);
+        addMenuButton(root, "Правила игры", false, this::showRules, 14);
 
         TextView note = label("Белые ходят первыми · Русские шашки · Автосохранение", 12, MUTED, false);
         LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, dp(50));
@@ -139,6 +150,30 @@ public class MainActivity extends Activity {
         root.addView(button, params);
     }
 
+    private void chooseBoardTheme() {
+        new AlertDialog.Builder(this).setTitle("Оформление доски")
+                .setSingleChoiceItems(new String[]{"Лесная", "Классическая", "Синяя"}, boardTheme,
+                        (dialog, which) -> {
+                            boardTheme = which;
+                            preferences.edit().putInt("boardTheme", boardTheme).apply();
+                            if (boardView != null) boardView.invalidate();
+                            dialog.dismiss();
+                        }).setNegativeButton("Закрыть", null).show();
+    }
+
+    private void showRules() {
+        String rules = "• Белые ходят первыми.\n\n"
+                + "• Простая шашка ходит по диагонали вперёд на одну клетку.\n\n"
+                + "• Простая шашка может брать вперёд и назад. Взятие обязательно.\n\n"
+                + "• Дамка ходит и берёт по диагонали на любое расстояние.\n\n"
+                + "• После взятия нужно продолжать, пока есть возможность.\n\n"
+                + "• Если шашка достигает последнего ряда во время взятия, она становится дамкой и продолжает бой как дамка.\n\n"
+                + "• Побитые шашки остаются на доске до конца хода и могут блокировать путь дамки (правило турецкого удара).\n\n"
+                + "• При нескольких вариантах взятия можно выбрать любой.";
+        new AlertDialog.Builder(this).setTitle("Правила русских шашек")
+                .setMessage(rules).setPositiveButton("Понятно", null).show();
+    }
+
     private void chooseSide() {
         new AlertDialog.Builder(this)
                 .setTitle("За кого играть?")
@@ -151,8 +186,10 @@ public class MainActivity extends Activity {
     private void chooseDifficulty(int side) {
         new AlertDialog.Builder(this)
                 .setTitle("Сложность компьютера")
-                .setItems(new String[]{"Лёгкая", "Средняя", "Сложная"}, (dialog, which) ->
-                        startGame(true, side, which)).show();
+                .setItems(new String[]{"1 · Новичок", "2 · Очень лёгкая", "3 · Лёгкая",
+                        "4 · Ниже средней", "5 · Средняя", "6 · Выше средней",
+                        "7 · Сильная", "8 · Мастер", "9 · Чемпион"}, (dialog, which) ->
+                        startGame(true, side, which + 1)).show();
     }
 
     private void startGame(boolean againstComputer, int side, int level) {
@@ -162,8 +199,10 @@ public class MainActivity extends Activity {
         difficulty = level;
         game = new GameEngine();
         history.clear();
-        history.add(new Snapshot(game.serialize(), game.turn));
+        history.add(new Snapshot(game.serialize(), game.turn, "Начало партии"));
         clearSelection();
+        hintMove = null;
+        hintThinking = false;
         computerThinking = false;
         gameFinished = false;
         saveGame(true);
