@@ -26,11 +26,11 @@ import java.util.ArrayList;
 
 public class MainActivity extends Activity {
     private static final String PREFS = "checkers_local_game";
-    private static final int BG = 0xff101c1a;
-    private static final int PANEL = 0xff1a2b27;
-    private static final int ACCENT = 0xffa7c7a6;
-    private static final int TEXT = 0xfff2eee4;
-    private static final int MUTED = 0xffb3c0b7;
+    private static final int BG = 0xff030604;
+    private static final int PANEL = 0xff101a13;
+    private static final int ACCENT = 0xff79a879;
+    private static final int TEXT = 0xffffffff;
+    private static final int MUTED = 0xffb8c2b8;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ArrayList<Snapshot> history = new ArrayList<>();
@@ -106,48 +106,103 @@ public class MainActivity extends Activity {
         boardView = null;
         statusView = null;
         undoButton = null;
+        hintButton = null;
         computerThinking = false;
+
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(BG);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(dp(22), dp(28), dp(22), dp(24));
+        root.setPadding(dp(24), dp(28), dp(24), dp(24));
         scroll.addView(root);
 
-        TextView eyebrow = label("OFFLINE · БЕЗ РЕКЛАМЫ", 12, ACCENT, true);
-        eyebrow.setLetterSpacing(0.12f);
-        root.addView(eyebrow, new LinearLayout.LayoutParams(-1, dp(34)));
-        TextView title = label("ШАШКИ", 34, TEXT, true);
-        title.setLetterSpacing(0.08f);
-        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, dp(58));
-        titleParams.bottomMargin = dp(6);
+        TextView title = label("ШАШКИ", 39, TEXT, false);
+        title.setLetterSpacing(0.10f);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, dp(100));
+        titleParams.bottomMargin = dp(20);
         root.addView(title, titleParams);
-        root.addView(label("Классическая игра. Всё хранится на устройстве.", 14, MUTED, false),
-                new LinearLayout.LayoutParams(-1, dp(36)));
 
         boolean saved = preferences.getBoolean("active", false)
                 && !preferences.getString("board", "").isEmpty();
-        if (saved) addMenuButton(root, "Продолжить партию", true, this::continueSavedGame, 22);
-        addMenuButton(root, "Играть против компьютера", true, this::chooseSide, 14);
-        addMenuButton(root, "Игра вдвоём на одном устройстве", false,
-                () -> startGame(false, 1, 5), 14);
-        addMenuButton(root, "Оформление доски", false, this::chooseBoardTheme, 14);
-        addMenuButton(root, "Правила игры", false, this::showRules, 14);
+        if (saved) addMenuButton(root, "Продолжить", "↻", this::continueSavedGame, 0);
+        addMenuButton(root, "Играть", "♟", this::chooseSide, 0);
+        addMenuButton(root, "Игра вдвоём", "♟", () -> startGame(false, 1, 5), 0);
+        addMenuButton(root, "Статистика", "▥", this::showStatistics, 0);
+        addMenuButton(root, "Настройки", "⚙", this::showSettings, 0);
 
-        TextView note = label("Белые ходят первыми · Русские шашки · Автосохранение", 12, MUTED, false);
-        LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, dp(50));
-        noteParams.topMargin = dp(18);
-        root.addView(note, noteParams);
+        TextView footer = label("РУССКИЕ ШАШКИ  ·  OFFLINE", 11, MUTED, true);
+        footer.setLetterSpacing(0.13f);
+        LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(-1, dp(52));
+        footerParams.topMargin = dp(18);
+        root.addView(footer, footerParams);
         setContentView(scroll);
     }
 
-    private void addMenuButton(LinearLayout root, String text, boolean primary, Runnable action, int topMargin) {
-        Button button = makeButton(text, primary, action);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(58));
-        params.topMargin = dp(topMargin);
+    private void addMenuButton(LinearLayout root, String text, String symbol, Runnable action, int ignored) {
+        LinearLayout button = new LinearLayout(this);
+        button.setOrientation(LinearLayout.HORIZONTAL);
+        button.setGravity(Gravity.CENTER_VERTICAL);
+        button.setPadding(dp(25), dp(8), dp(24), dp(8));
+
+        GradientDrawable background = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xff526b54, 0xff263c2b, 0xff0a100b, 0xff020302});
+        background.setCornerRadius(dp(48));
+        background.setStroke(dp(2), 0xff405d43);
+        button.setBackground(background);
+        button.setElevation(dp(5));
+
+        TextView caption = label(text, 21, TEXT, false);
+        caption.setGravity(Gravity.CENTER);
+        caption.setSingleLine(true);
+        button.addView(caption, new LinearLayout.LayoutParams(0, -1, 1f));
+
+        TextView icon = label(symbol, 38, TEXT, false);
+        icon.setGravity(Gravity.CENTER);
+        button.addView(icon, new LinearLayout.LayoutParams(dp(66), -1));
+        button.setOnClickListener(v -> action.run());
+
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(88));
+        params.topMargin = dp(18);
+        params.bottomMargin = dp(8);
         root.addView(button, params);
+    }
+
+    private void showSettings() {
+        new AlertDialog.Builder(this).setTitle("Настройки")
+                .setItems(new String[]{"Оформление доски", "Правила игры"}, (dialog, which) -> {
+                    if (which == 0) chooseBoardTheme();
+                    else showRules();
+                }).show();
+    }
+
+    private void showStatistics() {
+        int played = preferences.getInt("statsPlayed", 0);
+        int white = preferences.getInt("statsWhite", 0);
+        int black = preferences.getInt("statsBlack", 0);
+        int draws = preferences.getInt("statsDraws", 0);
+        String stats = "Сыграно партий: " + played + "\\n\\n"
+                + "Побед белых: " + white + "\\n"
+                + "Побед чёрных: " + black + "\\n"
+                + "Ничьих: " + draws;
+        new AlertDialog.Builder(this).setTitle("Статистика")
+                .setMessage(stats).setPositiveButton("Закрыть", null)
+                .setNeutralButton("Сбросить", (dialog, which) ->
+                        new AlertDialog.Builder(this).setTitle("Сбросить статистику?")
+                                .setNegativeButton("Отмена", null)
+                                .setPositiveButton("Сбросить", (d, w) -> preferences.edit()
+                                        .putInt("statsPlayed", 0).putInt("statsWhite", 0)
+                                        .putInt("statsBlack", 0).putInt("statsDraws", 0).apply())
+                                .show()).show();
+    }
+
+    private void recordResult(int result) {
+        preferences.edit().putInt("statsPlayed", preferences.getInt("statsPlayed", 0) + 1)
+                .putInt(result == 1 ? "statsWhite" : result == -1 ? "statsBlack" : "statsDraws",
+                        preferences.getInt(result == 1 ? "statsWhite" : result == -1 ? "statsBlack" : "statsDraws", 0) + 1)
+                .apply();
     }
 
     private void chooseBoardTheme() {
@@ -489,9 +544,11 @@ public class MainActivity extends Activity {
     }
 
     private void finishGame() {
+        if (gameFinished) return;
         gameFinished = true;
         computerThinking = false;
         int winner = -game.turn;
+        recordResult(winner);
         String winnerName = winner == 1 ? "Белые" : "Чёрные";
         saveGame(false);
         refreshGameScreen();
@@ -505,7 +562,9 @@ public class MainActivity extends Activity {
     }
 
     private void finishDraw(String reason) {
+        if (gameFinished) return;
         gameFinished = true;
+        recordResult(0);
         computerThinking = false;
         saveGame(false);
         refreshGameScreen();
