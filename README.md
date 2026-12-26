@@ -4,14 +4,13 @@ Offline Android app for Russian checkers. This is an independent implementation,
 
 ## Features
 - Play against the computer or another person on one device.
-- Nine local AI difficulty levels, from beginner to champion.
+- Nine local AI difficulty levels.
 - Choose white or black; white moves first.
-- Russian-checkers rules: mandatory captures, backward captures by men, flying kings, promotion during a capture sequence, and the Turkish-strike rule.
-- Move hints with a highlighted destination.
-- Move history with coordinate notation.
-- Undo moves and continue a saved game after closing the app.
-- Three board palettes: Forest, Classic and Blue.
-- Threefold-position repetition draw detection.
+- Editable rules for new games: mandatory capture, backward capture by men, Turkish-strike blocking, promotion continuation and maximum-capture selection.
+- Each saved game keeps the rule set it started with.
+- Move hints, move history, undo and automatic local save.
+- Three board palettes and a dark green dialog theme.
+- Statistics count games against the computer only. Local two-player games are excluded.
 - No ads, analytics SDKs, network permissions or online services.
 
 ## Build
@@ -28,6 +27,9 @@ gradle assembleDebug
 ```
 
 GitHub Actions runs the unit tests and creates a debug APK on pushes and pull requests. The APK is uploaded as a workflow artifact.
+
+## Note about existing statistics
+Previous versions mixed local two-player and computer games, so the first run after this update resets old totals. From this version onward only computer games are counted.
 
 ## Current scope
 The computer opponent is a lightweight local search engine, not a tournament-strength engine. Online play, clocks, sound and a full game replay screen are not included yet.
