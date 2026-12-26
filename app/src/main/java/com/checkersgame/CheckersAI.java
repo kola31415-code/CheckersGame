@@ -9,19 +9,24 @@ import java.util.Random;
 public final class CheckersAI {
     private static final int MATE = 100000;
     private static final Random RANDOM = new Random();
+
     private CheckersAI() { }
 
     public static GameEngine.Move chooseMove(GameEngine position, int difficulty) {
         ArrayList<GameEngine.Move> moves = position.legalMoves();
         if (moves.isEmpty()) return null;
-        if (difficulty <= 0) return moves.get(RANDOM.nextInt(moves.size()));
+
+        int level = Math.max(1, Math.min(9, difficulty));
+        if (level == 1) return moves.get(RANDOM.nextInt(moves.size()));
 
         sortMoves(moves);
-        int depth = difficulty == 1 ? 2 : 4;
+        // Nine gradual levels, from one-ply lookahead to a deeper alpha-beta search.
+        int depth = 1 + (level - 1) / 2;
         int rootSide = position.turn;
         int alpha = -MATE, beta = MATE;
         int bestScore = -MATE;
         ArrayList<GameEngine.Move> best = new ArrayList<>();
+
         for (GameEngine.Move move : moves) {
             GameEngine next = position.copy();
             next.apply(move);
@@ -34,6 +39,20 @@ public final class CheckersAI {
                 best.add(move);
             }
             alpha = Math.max(alpha, bestScore);
+        }
+
+        // Lower levels sometimes choose a close alternative, while level 9
+        // always selects one of the best-scoring moves.
+        int tolerance = (9 - level) * 22;
+        if (tolerance > 0) {
+            ArrayList<GameEngine.Move> alternatives = new ArrayList<>();
+            for (GameEngine.Move move : moves) {
+                GameEngine next = position.copy();
+                next.apply(move);
+                int score = minimax(next, depth - 1, -MATE, MATE, rootSide);
+                if (score >= bestScore - tolerance) alternatives.add(move);
+            }
+            if (!alternatives.isEmpty()) best = alternatives;
         }
         return best.get(RANDOM.nextInt(best.size()));
     }
