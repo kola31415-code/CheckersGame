@@ -1,16 +1,20 @@
 # CheckersGame
 
-Offline Android checkers game. No ads, network permissions or online services.
+Offline Android app for Russian checkers. This is an independent implementation, not a copy of the referenced app's code or artwork.
 
 ## Features
-- Two players on one device
-- Local computer opponent
-- 8×8 board, kings, mandatory captures and chained captures
-- Russian-language interface
-- New game
+- Play against the computer or another person on one device.
+- Three local AI levels: easy (random legal move), medium and hard (alpha-beta search).
+- Choose to play as white or black. White always moves first.
+- Russian-checkers movement: mandatory captures, backward captures by men, flying kings and multi-capture sequences.
+- Undo: one move in local two-player mode; in computer mode, undo the latest player/computer exchange where possible.
+- Automatic local save and a Continue option.
+- No ads, analytics SDKs, network permissions or online services.
 
 ## Build
-Open the project in Android Studio with JDK 17 and Android SDK 35. Sync Gradle and build the app. Android Gradle Plugin 8.7.3 requires Gradle 8.9.
+Open the project in Android Studio with JDK 17 and Android SDK 35. The project uses Android Gradle Plugin 8.7.3 and Gradle 8.9. Sync Gradle and build the debug APK.
 
-## Current limitations
-The computer uses a simple move selection strategy. Full tournament draw rules, difficulty levels, undo, saved games and polished graphics are not yet implemented. Capture handling removes pieces immediately, so some edge cases differ from official Russian checkers rules. This is an independent implementation, not a copy of the referenced app.
+A GitHub Actions workflow also builds the debug APK after pushes and allows a manual build from the Actions tab. The APK is uploaded as a workflow artifact.
+
+## Current scope
+The computer opponent is a lightweight local search engine, not a tournament-strength engine. Online play, clocks, sound, draw-claim rules and polished accessibility support are not included yet.
