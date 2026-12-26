@@ -102,4 +102,84 @@ public class GameEngineTest {
         assertNull(GameEngine.fromSaved("not-a-board", 1));
         assertNull(GameEngine.fromSaved(".".repeat(64), 0));
     }
+    @Test public void optionalCaptureAllowsOrdinaryMovesToo() {
+        int[][] b = emptyBoard();
+        b[4][3] = 1;
+        b[5][2] = -1;
+        RulesConfig rules = new RulesConfig();
+        rules.mandatoryCapture = false;
+        GameEngine game = new GameEngine(b, 1, rules);
+        boolean hasCapture = false, hasQuietMove = false;
+        for (GameEngine.Move move : game.legalMoves()) {
+            hasCapture |= move.isCapture();
+            hasQuietMove |= !move.isCapture();
+        }
+        assertTrue(hasCapture);
+        assertTrue(hasQuietMove);
+    }
+
+    @Test public void backwardCaptureCanBeDisabled() {
+        int[][] b = emptyBoard();
+        b[4][3] = 1;
+        b[5][2] = -1;
+        RulesConfig rules = new RulesConfig();
+        rules.menCaptureBackward = false;
+        GameEngine game = new GameEngine(b, 1, rules);
+        for (GameEngine.Move move : game.legalMoves()) assertFalse(move.isCapture());
+    }
+
+    @Test public void majorityCaptureKeepsOnlyLongestCaptureSequences() {
+        int[][] b = emptyBoard();
+        b[5][0] = 1;
+        b[4][1] = -1;
+        b[2][3] = -1;
+        b[5][4] = 1;
+        b[4][5] = -1;
+        RulesConfig rules = new RulesConfig();
+        rules.majorityCapture = true;
+        GameEngine game = new GameEngine(b, 1, rules);
+        assertFalse(game.legalMoves().isEmpty());
+        for (GameEngine.Move move : game.legalMoves()) assertEquals(2, move.captured.size());
+    }
+
+    @Test public void disablingTurkishStrikeAllowsKingToPassCapturedSquare() {
+        int[][] b = emptyBoard();
+        b[4][3] = 2;
+        b[3][4] = -1;
+        b[5][2] = -1;
+        RulesConfig rules = new RulesConfig();
+        rules.turkishStrike = false;
+        GameEngine game = new GameEngine(b, 1, rules);
+        boolean foundLongCapture = false;
+        for (GameEngine.Move move : game.legalMoves()) {
+            if (move.fromRow == 4 && move.fromCol == 3 && move.captured.size() == 2) {
+                foundLongCapture = true;
+                break;
+            }
+        }
+        assertTrue(foundLongCapture);
+    }
+
+    @Test public void disablingPromotionContinuationEndsCaptureButStillCrowns() {
+        int[][] b = emptyBoard();
+        b[2][1] = 1;
+        b[1][2] = -1;
+        b[2][5] = -1;
+        RulesConfig rules = new RulesConfig();
+        rules.promotionContinuesAsKing = false;
+        GameEngine game = new GameEngine(b, 1, rules);
+        GameEngine.Move promotion = null;
+        for (GameEngine.Move move : game.legalMoves()) {
+            if (move.fromRow == 2 && move.fromCol == 1) {
+                promotion = move;
+                break;
+            }
+        }
+        assertNotNull(promotion);
+        assertEquals(1, promotion.path.size());
+        game.apply(promotion);
+        assertEquals(2, game.board[0][3]);
+        assertEquals(-1, game.board[2][5]);
+    }
+
 }
