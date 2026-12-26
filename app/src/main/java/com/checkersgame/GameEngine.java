@@ -1,10 +1,12 @@
 package com.checkersgame;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 
 public final class GameEngine {
     public int[][] board;
     public int turn;
+    public final RulesConfig rules;
     private static final int[] DR = {-1, -1, 1, 1};
     private static final int[] DC = {-1, 1, -1, 1};
 
@@ -34,7 +36,10 @@ public final class GameEngine {
         }
     }
 
-    public GameEngine() {
+    public GameEngine() { this(new RulesConfig()); }
+
+    public GameEngine(RulesConfig rules) {
+        this.rules = rules == null ? new RulesConfig() : rules.copy();
         board = new int[8][8];
         for (int r = 0; r < 8; r++) {
             for (int c = 0; c < 8; c++) {
@@ -45,11 +50,16 @@ public final class GameEngine {
     }
 
     public GameEngine(int[][] source, int nextTurn) {
+        this(source, nextTurn, new RulesConfig());
+    }
+
+    public GameEngine(int[][] source, int nextTurn, RulesConfig rules) {
+        this.rules = rules == null ? new RulesConfig() : rules.copy();
         board = copyBoard(source);
         turn = nextTurn == -1 ? -1 : 1;
     }
 
-    public GameEngine copy() { return new GameEngine(board, turn); }
+    public GameEngine copy() { return new GameEngine(board, turn, rules); }
 
     public ArrayList<Move> legalMoves() {
         ArrayList<Move> captures = new ArrayList<>();
@@ -64,7 +74,17 @@ public final class GameEngine {
                 }
             }
         }
-        if (!captures.isEmpty()) return captures;
+
+        if (!captures.isEmpty() && rules.majorityCapture) {
+            int bestCount = 0;
+            for (Move move : captures) bestCount = Math.max(bestCount, move.captured.size());
+            final int required = bestCount;
+            Iterator<Move> it = captures.iterator();
+            while (it.hasNext()) {
+                if (it.next().captured.size() != required) it.remove();
+            }
+        }
+        if (!captures.isEmpty() && rules.mandatoryCapture) return captures;
 
         ArrayList<Move> normal = new ArrayList<>();
         for (int r = 0; r < 8; r++) {
@@ -94,15 +114,10 @@ public final class GameEngine {
                 }
             }
         }
+        if (!rules.mandatoryCapture) normal.addAll(captures);
         return normal;
     }
 
-    /*
-     * Captured pieces deliberately remain on the temporary board until the
-     * complete capture sequence ends. The captured[][] mask prevents taking
-     * the same checker twice and makes already-captured checkers block a
-     * flying king's ray (the Turkish-strike rule).
-     */
     private void searchCaptures(int[][] position, int row, int col, int startRow, int startCol,
                                 ArrayList<Cell> path, ArrayList<Cell> capturedPath,
                                 boolean[][] visited, boolean[][] captured,
@@ -117,10 +132,12 @@ public final class GameEngine {
         for (Jump jump : jumps) {
             int[][] next = copyBoard(position);
             next[row][col] = 0;
+            if (!rules.turkishStrike) next[jump.victimRow][jump.victimCol] = 0;
+
             int moved = piece;
-            // In Russian checkers a man crowned during a capture continues as a king.
-            if (Math.abs(moved) == 1 && ((moved > 0 && jump.row == 0)
-                    || (moved < 0 && jump.row == 7))) moved *= 2;
+            boolean crownedNow = Math.abs(moved) == 1
+                    && ((moved > 0 && jump.row == 0) || (moved < 0 && jump.row == 7));
+            if (crownedNow && rules.promotionContinuesAsKing) moved *= 2;
             next[jump.row][jump.col] = moved;
 
             ArrayList<Cell> nextPath = new ArrayList<>(path);
@@ -132,8 +149,12 @@ public final class GameEngine {
             nextVisited[jump.row][jump.col] = true;
             nextCaptured[jump.victimRow][jump.victimCol] = true;
 
-            searchCaptures(next, jump.row, jump.col, startRow, startCol,
-                    nextPath, nextCapturedPath, nextVisited, nextCaptured, result);
+            if (crownedNow && !rules.promotionContinuesAsKing) {
+                result.add(new Move(startRow, startCol, nextPath, nextCapturedPath));
+            } else {
+                searchCaptures(next, jump.row, jump.col, startRow, startCol,
+                        nextPath, nextCapturedPath, nextVisited, nextCaptured, result);
+            }
         }
     }
 
@@ -142,6 +163,7 @@ public final class GameEngine {
         ArrayList<Jump> result = new ArrayList<>();
         if (Math.abs(piece) == 1) {
             for (int k = 0; k < 4; k++) {
+                if (!rules.menCaptureBackward && DR[k] != -Integer.signum(piece)) continue;
                 int vr = row + DR[k], vc = col + DC[k];
                 int tr = row + 2 * DR[k], tc = col + 2 * DC[k];
                 if (inside(vr, vc) && inside(tr, tc)
@@ -172,14 +194,25 @@ public final class GameEngine {
         int moving = board[move.fromRow][move.fromCol];
         board[move.fromRow][move.fromCol] = 0;
         for (int i = 0; i < move.path.size(); i++) {
+            if (i < move.captured.size() && !rules.turkishStrike) {
+                Cell victim = move.captured.get(i);
+                board[victim.row][victim.col] = 0;
+            }
             Cell destination = move.path.get(i);
-            if (Math.abs(moving) == 1 && ((moving > 0 && destination.row == 0)
+            if (Math.abs(moving) == 1 && rules.promotionContinuesAsKing
+                    && ((moving > 0 && destination.row == 0)
                     || (moving < 0 && destination.row == 7))) moving *= 2;
             board[destination.row][destination.col] = moving;
             if (i < move.path.size() - 1) board[destination.row][destination.col] = 0;
         }
-        // Remove all captured pieces together, only after the whole turn.
-        for (Cell victim : move.captured) board[victim.row][victim.col] = 0;
+        if (rules.turkishStrike) {
+            for (Cell victim : move.captured) board[victim.row][victim.col] = 0;
+        }
+        Cell last = move.path.get(move.path.size() - 1);
+        if (Math.abs(moving) == 1 && ((moving > 0 && last.row == 0)
+                || (moving < 0 && last.row == 7))) {
+            board[last.row][last.col] = moving * 2;
+        }
         turn = -turn;
     }
 
@@ -208,6 +241,10 @@ public final class GameEngine {
     }
 
     public static GameEngine fromSaved(String encoded, int nextTurn) {
+        return fromSaved(encoded, nextTurn, new RulesConfig());
+    }
+
+    public static GameEngine fromSaved(String encoded, int nextTurn, RulesConfig rules) {
         if (encoded == null || encoded.length() != 64 || (nextTurn != 1 && nextTurn != -1)) return null;
         int[][] b = new int[8][8];
         for (int i = 0; i < 64; i++) {
@@ -216,7 +253,7 @@ public final class GameEngine {
             if (value == 99) return null;
             b[i / 8][i % 8] = value;
         }
-        return new GameEngine(b, nextTurn);
+        return new GameEngine(b, nextTurn, rules);
     }
 
     private static boolean inside(int r, int c) { return r >= 0 && r < 8 && c >= 0 && c < 8; }
