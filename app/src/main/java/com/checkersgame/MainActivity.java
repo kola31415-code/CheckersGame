@@ -251,14 +251,13 @@ public class MainActivity extends Activity {
         LinearLayout controls = new LinearLayout(this);
         controls.setOrientation(LinearLayout.HORIZONTAL);
         undoButton = makeButton("↶ Отмена", false, this::undoMove);
+        hintButton = makeButton("Подсказка", false, this::showHint);
+        Button history = makeButton("История", false, this::showHistory);
         Button restart = makeButton("Новая", false, this::confirmNewGame);
-        Button home = makeButton("Меню", false, () -> {
-            saveGame(!gameFinished);
-            showMainMenu();
-        });
         addControl(controls, undoButton);
+        addControl(controls, hintButton);
+        addControl(controls, history);
         addControl(controls, restart);
-        addControl(controls, home);
         root.addView(controls, new LinearLayout.LayoutParams(-1, dp(52)));
         setContentView(root);
     }
@@ -276,6 +275,7 @@ public class MainActivity extends Activity {
         if (game == null || statusView == null) return;
         String sideName = game.turn == 1 ? "белые" : "чёрные";
         if (gameFinished) statusView.setText("Партия завершена");
+        else if (hintThinking) statusView.setText("Ищу подходящий ход…");
         else if (computerThinking) statusView.setText("Компьютер думает…");
         else if (vsComputer && game.turn != humanSide) statusView.setText("Ход компьютера · " + sideName);
         else if (vsComputer) statusView.setText("Ваш ход · " + sideName);
@@ -284,7 +284,64 @@ public class MainActivity extends Activity {
             undoButton.setEnabled(canUndo());
             undoButton.setAlpha(canUndo() ? 1f : 0.42f);
         }
+        if (hintButton != null) {
+            boolean available = !gameFinished && !computerThinking && !hintThinking && !isComputerTurn();
+            hintButton.setEnabled(available);
+            hintButton.setAlpha(available ? 1f : 0.45f);
+        }
         if (boardView != null) boardView.invalidate();
+    }
+
+    private String cellName(int row, int col) {
+        return "" + (char) ('a' + col) + (8 - row);
+    }
+
+    private String moveNotation(GameEngine.Move move) {
+        StringBuilder text = new StringBuilder(cellName(move.fromRow, move.fromCol));
+        String separator = move.isCapture() ? " × " : " – ";
+        for (GameEngine.Cell cell : move.path) text.append(separator).append(cellName(cell.row, cell.col));
+        return text.toString();
+    }
+
+    private void showHistory() {
+        StringBuilder text = new StringBuilder();
+        for (int i = 1; i < history.size(); i++) {
+            Snapshot item = history.get(i);
+            text.append(i).append(". ").append(item.moveLabel).append('\n');
+        }
+        if (text.length() == 0) text.append("В этой партии ещё нет ходов.");
+        TextView content = new TextView(this);
+        content.setText(text.toString());
+        content.setTextColor(TEXT);
+        content.setTextSize(16);
+        content.setPadding(dp(18), dp(12), dp(18), dp(12));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
+        new AlertDialog.Builder(this).setTitle("История ходов")
+                .setView(scroll).setPositiveButton("Закрыть", null).show();
+    }
+
+    private void showHint() {
+        if (game == null || gameFinished || computerThinking || hintThinking || isComputerTurn()) return;
+        final GameEngine expected = game;
+        final GameEngine position = game.copy();
+        hintThinking = true;
+        hintMove = null;
+        refreshGameScreen();
+        Thread worker = new Thread(() -> {
+            GameEngine.Move suggestion = CheckersAI.chooseMove(position, 9);
+            handler.post(() -> {
+                if (game != expected || gameFinished) return;
+                hintThinking = false;
+                hintMove = suggestion;
+                refreshGameScreen();
+                if (suggestion != null) {
+                    Toast.makeText(this, "Подсказка: " + moveNotation(suggestion), Toast.LENGTH_LONG).show();
+                }
+            });
+        }, "CheckersHint");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     private boolean canUndo() {
@@ -304,6 +361,8 @@ public class MainActivity extends Activity {
         while (history.size() > target + 1) history.remove(history.size() - 1);
         game = GameEngine.fromSaved(snapshot.board, snapshot.turn);
         clearSelection();
+        hintMove = null;
+        hintThinking = false;
         gameFinished = false;
         saveGame(true);
         refreshGameScreen();
