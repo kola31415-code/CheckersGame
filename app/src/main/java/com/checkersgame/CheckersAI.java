@@ -16,12 +16,11 @@ public final class CheckersAI {
         ArrayList<GameEngine.Move> moves = position.legalMoves();
         if (moves.isEmpty()) return null;
 
-        int level = Math.max(1, Math.min(9, difficulty));
+        int level = clampDifficulty(difficulty);
         if (level == 1) return moves.get(RANDOM.nextInt(moves.size()));
 
         sortMoves(moves);
-        // Nine gradual levels, from one-ply lookahead to a deeper alpha-beta search.
-        int depth = 1 + (level - 1) / 2;
+        int depth = searchDepthForDifficulty(level);
         int rootSide = position.turn;
         int alpha = -MATE, beta = MATE;
         int bestScore = -MATE;
@@ -43,7 +42,7 @@ public final class CheckersAI {
 
         // Lower levels sometimes choose a close alternative, while level 9
         // always selects one of the best-scoring moves.
-        int tolerance = (9 - level) * 22;
+        int tolerance = mistakeToleranceForDifficulty(level);
         if (tolerance > 0) {
             ArrayList<GameEngine.Move> alternatives = new ArrayList<>();
             for (GameEngine.Move move : moves) {
@@ -55,6 +54,38 @@ public final class CheckersAI {
             if (!alternatives.isEmpty()) best = alternatives;
         }
         return best.get(RANDOM.nextInt(best.size()));
+    }
+
+    private static int clampDifficulty(int difficulty) {
+        return Math.max(1, Math.min(9, difficulty));
+    }
+
+    /**
+     * Search depth for each of the nine user-visible levels.
+     * Level 1 is random; higher levels search progressively deeper.
+     */
+    public static int searchDepthForDifficulty(int difficulty) {
+        switch (clampDifficulty(difficulty)) {
+            case 1: return 0;
+            case 2: return 1;
+            case 3:
+            case 4: return 2;
+            case 5:
+            case 6: return 3;
+            case 7:
+            case 8: return 4;
+            default: return 5;
+        }
+    }
+
+    /**
+     * A lower-level opponent may choose a move within this score distance
+     * from the best move. The tolerance narrows at every level and is zero
+     * for the strongest level.
+     */
+    public static int mistakeToleranceForDifficulty(int difficulty) {
+        int level = clampDifficulty(difficulty);
+        return (9 - level) * 22;
     }
 
     private static int minimax(GameEngine position, int depth, int alpha, int beta, int rootSide) {
