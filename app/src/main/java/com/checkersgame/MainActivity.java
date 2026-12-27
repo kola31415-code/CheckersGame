@@ -345,6 +345,10 @@ public class MainActivity extends Activity {
             editor.remove(statisticsKey(level, "white"));
             editor.remove(statisticsKey(level, "black"));
             editor.remove(statisticsKey(level, "draws"));
+            editor.remove(statisticsKey(level, "player_white"));
+            editor.remove(statisticsKey(level, "player_black"));
+            editor.remove(statisticsKey(level, "ai_white"));
+            editor.remove(statisticsKey(level, "ai_black"));
         }
         editor.remove("wins_human").remove("wins_ai")
                 .remove("wins_white").remove("wins_black");
@@ -353,22 +357,31 @@ public class MainActivity extends Activity {
 
     private void showStatistics() {
         StringBuilder text = new StringBuilder();
-        text.append("Партии против компьютера — отдельно по каждому уровню\n\n");
+        text.append("Победы игрока и ИИ — отдельно по каждому уровню\\n\\n");
         for (int level = 1; level <= 9; level++) {
             int played = preferences.getInt(statisticsKey(level, "played"), 0);
-            int white = preferences.getInt(statisticsKey(level, "white"), 0);
-            int black = preferences.getInt(statisticsKey(level, "black"), 0);
+            int playerWhite = preferences.getInt(statisticsKey(level, "player_white"), 0);
+            int playerBlack = preferences.getInt(statisticsKey(level, "player_black"), 0);
+            int aiWhite = preferences.getInt(statisticsKey(level, "ai_white"), 0);
+            int aiBlack = preferences.getInt(statisticsKey(level, "ai_black"), 0);
             int draws = preferences.getInt(statisticsKey(level, "draws"), 0);
-            text.append("Уровень ").append(level).append(": ").append(played).append(" партий\n")
-                    .append("Белые: ").append(white)
-                    .append("   Чёрные: ").append(black)
-                    .append("   Ничьи: ").append(draws).append("\n\n");
+
+            text.append("УРОВЕНЬ ").append(level).append("\\n")
+                    .append("                    Белые   Чёрные\\n")
+                    .append("Игрок               ").append(playerWhite).append("       ")
+                    .append(playerBlack).append("\\n")
+                    .append("ИИ                  ").append(aiWhite).append("       ")
+                    .append(aiBlack).append("\\n")
+                    .append("Ничьи: ").append(draws)
+                    .append("    Всего партий: ").append(played)
+                    .append("\\n\\n");
         }
 
         TextView content = new TextView(this);
         content.setText(text.toString());
         content.setTextColor(TEXT);
         content.setTextSize(15);
+        content.setTypeface(android.graphics.Typeface.MONOSPACE);
         content.setPadding(dp(18), dp(12), dp(18), dp(12));
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content);
@@ -399,8 +412,17 @@ public class MainActivity extends Activity {
     private void recordResult(int result) {
         if (!vsComputer) return;
         int level = Math.max(1, Math.min(9, difficulty));
-        String metric = result == 1 ? "white" : result == -1 ? "black" : "draws";
         SharedPreferences.Editor editor = preferences.edit();
+        String metric;
+        if (result == 0) {
+            metric = "draws";
+        } else {
+            boolean playerWon = result == humanSide;
+            int winningSide = result;
+            String actor = playerWon ? "player" : "ai";
+            String color = winningSide == 1 ? "white" : "black";
+            metric = actor + "_" + color;
+        }
         editor.putInt(statisticsKey(level, "played"),
                 preferences.getInt(statisticsKey(level, "played"), 0) + 1);
         editor.putInt(statisticsKey(level, metric),
