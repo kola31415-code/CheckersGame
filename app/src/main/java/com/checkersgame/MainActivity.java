@@ -674,9 +674,12 @@ public class MainActivity extends Activity {
                 moveAnimating = false;
                 animatedPath = null;
                 inputAllowedAt = SystemClock.uptimeMillis() + 50L;
-                if (boardView != null) boardView.invalidate();
+                refreshGameScreen();
                 handler.postDelayed(() -> {
-                    if (game != null) runComputerIfNeeded();
+                    if (game != null) {
+                        refreshGameScreen();
+                        runComputerIfNeeded();
+                    }
                 }, 50L);
             }
         });
@@ -707,7 +710,8 @@ public class MainActivity extends Activity {
         }
         if (hintButton != null) {
             boolean available = !gameFinished && !computerThinking && !hintThinking
-                    && !moveAnimating && !isComputerTurn();
+                    && !moveAnimating && SystemClock.uptimeMillis() >= inputAllowedAt
+                    && !isComputerTurn();
             hintButton.setEnabled(available);
             hintButton.setAlpha(available ? 1f : 0.45f);
         }
@@ -745,7 +749,8 @@ public class MainActivity extends Activity {
     }
 
     private void showHint() {
-        if (game == null || gameFinished || computerThinking || hintThinking || isComputerTurn()) return;
+        if (game == null || gameFinished || computerThinking || hintThinking || moveAnimating
+                || SystemClock.uptimeMillis() < inputAllowedAt || isComputerTurn()) return;
         final GameEngine expected = game;
         final GameEngine position = game.copy();
         hintThinking = true;
@@ -768,7 +773,8 @@ public class MainActivity extends Activity {
     }
 
     private boolean canUndo() {
-        if (game == null || history.size() <= 1 || gameFinished || moveAnimating) return false;
+        if (game == null || history.size() <= 1 || gameFinished || moveAnimating
+                || SystemClock.uptimeMillis() < inputAllowedAt) return false;
         if (!vsComputer) return true;
         int steps = game.turn == humanSide ? 2 : 1;
         return history.size() - 1 >= steps;
@@ -964,6 +970,7 @@ public class MainActivity extends Activity {
             return;
         }
         game = restored;
+        inputAllowedAt = 0L;
         vsComputer = preferences.getBoolean("vsComputer", true);
         humanSide = preferences.getInt("humanSide", 1);
         int savedDifficulty = preferences.getInt("difficulty", 5);
