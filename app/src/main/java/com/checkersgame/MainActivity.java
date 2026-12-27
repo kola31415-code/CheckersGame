@@ -84,6 +84,7 @@ public class MainActivity extends Activity {
         boardTheme = preferences.getInt("boardTheme", 0);
         migrateStatisticsToComputerOnly();
         migrateStatisticsByDifficulty();
+        resetVictoryCounters();
         Window window = getWindow();
         window.setStatusBarColor(BG);
         window.setNavigationBarColor(BG);
@@ -152,7 +153,7 @@ public class MainActivity extends Activity {
                 && !preferences.getString("board", "").isEmpty();
         if (saved) addMenuButton(root, "Продолжить", "↻", this::continueSavedGame, 0);
         addMenuButton(root, "Играть", "♟", this::chooseSide, 0);
-        addMenuButton(root, "Игра вдвоём", "♟", () -> startGame(false, 1, 5), 0);
+        addMenuButton(root, "Игра вдвоём", "♟", () -> { resetVictoryCounters(); startGame(false, 1, 5); }, 0);
         addMenuButton(root, "Статистика", "▥", this::showStatistics, 0);
         addMenuButton(root, "Настройки", "⚙", this::showSettings, 0);
 
@@ -323,6 +324,14 @@ public class MainActivity extends Activity {
 
     private String statisticsKey(int level, String metric) {
         return "stats_level_" + level + "_" + metric;
+    }
+
+    // Счётчик побед относится к текущему сеансу и сбрасывается при входе в игру
+    // или явном начале новой партии. Автоматический переход к следующему раунду
+    // после победы этот счётчик не сбрасывает.
+    private void resetVictoryCounters() {
+        preferences.edit().putInt("wins_human", 0).putInt("wins_ai", 0)
+                .putInt("wins_white", 0).putInt("wins_black", 0).apply();
     }
 
     private void resetStatistics() {
@@ -499,8 +508,10 @@ public class MainActivity extends Activity {
                 .setTitle("Сложность компьютера")
                 .setItems(new String[]{"1 · Новичок", "2 · Очень лёгкая", "3 · Лёгкая",
                         "4 · Ниже средней", "5 · Средняя", "6 · Выше средней",
-                        "7 · Сильная", "8 · Мастер", "9 · Чемпион"}, (dialog, which) ->
-                        startGame(true, side, which + 1)).show();
+                        "7 · Сильная", "8 · Мастер", "9 · Чемпион"}, (dialog, which) -> {
+                    resetVictoryCounters();
+                    startGame(true, side, which + 1);
+                }).show();
     }
 
     private void startGame(boolean againstComputer, int side, int level) {
@@ -797,7 +808,10 @@ public class MainActivity extends Activity {
                 .setTitle("Новая партия")
                 .setMessage("Начать заново? Текущая партия будет заменена.")
                 .setNegativeButton("Отмена", null)
-                .setPositiveButton("Начать", (dialog, which) -> startGame(vsComputer, humanSide, difficulty))
+                .setPositiveButton("Начать", (dialog, which) -> {
+                    resetVictoryCounters();
+                    startGame(vsComputer, humanSide, difficulty);
+                })
                 .show();
     }
 
