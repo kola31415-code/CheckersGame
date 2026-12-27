@@ -338,16 +338,16 @@ public class MainActivity extends Activity {
 
     private void showStatistics() {
         StringBuilder text = new StringBuilder();
-        text.append("Партии против компьютера — отдельно по каждому уровню\\n\\n");
+        text.append("Партии против компьютера — отдельно по каждому уровню\n\n");
         for (int level = 1; level <= 9; level++) {
             int played = preferences.getInt(statisticsKey(level, "played"), 0);
             int white = preferences.getInt(statisticsKey(level, "white"), 0);
             int black = preferences.getInt(statisticsKey(level, "black"), 0);
             int draws = preferences.getInt(statisticsKey(level, "draws"), 0);
-            text.append("Уровень ").append(level).append(": ").append(played).append(" партий\\n")
+            text.append("Уровень ").append(level).append(": ").append(played).append(" партий\n")
                     .append("Белые: ").append(white)
                     .append("   Чёрные: ").append(black)
-                    .append("   Ничьи: ").append(draws).append("\\n\\n");
+                    .append("   Ничьи: ").append(draws).append("\n\n");
         }
 
         TextView content = new TextView(this);
@@ -967,8 +967,7 @@ public class MainActivity extends Activity {
         vsComputer = preferences.getBoolean("vsComputer", true);
         humanSide = preferences.getInt("humanSide", 1);
         int savedDifficulty = preferences.getInt("difficulty", 5);
-        difficulty = savedDifficulty <= 2 ? Math.max(1, savedDifficulty * 4 + 1)
-                : Math.max(1, Math.min(9, savedDifficulty));
+        difficulty = Math.max(1, Math.min(9, savedDifficulty));
         readHistory(preferences.getString("history", ""));
         if (history.isEmpty() || !history.get(history.size() - 1).board.equals(encoded)) {
             history.add(new Snapshot(encoded, nextTurn, "Продолжение"));
@@ -1105,6 +1104,26 @@ public class MainActivity extends Activity {
                     }
                 }
             }
+            if (moveAnimating && animatedPath != null && !animatedPath.isEmpty()) {
+                int segments = animatedPath.size();
+                float position = Math.min(0.9999f, animationProgress) * segments;
+                int segment = Math.min(segments - 1, (int) position);
+                float fraction = position - segment;
+                int fromRow = segment == 0 ? animatedFromRow : animatedPath.get(segment - 1).row;
+                int fromCol = segment == 0 ? animatedFromCol : animatedPath.get(segment - 1).col;
+                GameEngine.Cell target = animatedPath.get(segment);
+                int displayFromRow = flipped ? 7 - fromRow : fromRow;
+                int displayFromCol = flipped ? 7 - fromCol : fromCol;
+                int displayToRow = flipped ? 7 - target.row : target.row;
+                int displayToCol = flipped ? 7 - target.col : target.col;
+                float fromX = left + (displayFromCol + 0.5f) * cell;
+                float fromY = top + (displayFromRow + 0.5f) * cell;
+                float toX = left + (displayToCol + 0.5f) * cell;
+                float toY = top + (displayToRow + 0.5f) * cell;
+                drawPiece(canvas, animatedPiece,
+                        fromX + (toX - fromX) * fraction,
+                        fromY + (toY - fromY) * fraction, cell);
+            }
         }
 
         private void drawPiece(Canvas canvas, int value, float cx, float cy, float cell) {
@@ -1137,28 +1156,6 @@ public class MainActivity extends Activity {
             crown.close();
             paint.setColor(white ? 0xff8a6a2c : 0xffe3bd5a);
             canvas.drawPath(crown, paint);
-        }
-
-            if (moveAnimating && animatedPath != null && !animatedPath.isEmpty()) {
-                int segments = animatedPath.size();
-                float position = Math.min(0.9999f, animationProgress) * segments;
-                int segment = Math.min(segments - 1, (int) position);
-                float fraction = position - segment;
-                int fromRow = segment == 0 ? animatedFromRow : animatedPath.get(segment - 1).row;
-                int fromCol = segment == 0 ? animatedFromCol : animatedPath.get(segment - 1).col;
-                GameEngine.Cell target = animatedPath.get(segment);
-                int displayFromRow = flipped ? 7 - fromRow : fromRow;
-                int displayFromCol = flipped ? 7 - fromCol : fromCol;
-                int displayToRow = flipped ? 7 - target.row : target.row;
-                int displayToCol = flipped ? 7 - target.col : target.col;
-                float fromX = left + (displayFromCol + 0.5f) * cell;
-                float fromY = top + (displayFromRow + 0.5f) * cell;
-                float toX = left + (displayToCol + 0.5f) * cell;
-                float toY = top + (displayToRow + 0.5f) * cell;
-                drawPiece(canvas, animatedPiece,
-                        fromX + (toX - fromX) * fraction,
-                        fromY + (toY - fromY) * fraction, cell);
-            }
         }
 
         @Override public boolean onTouchEvent(MotionEvent event) {
