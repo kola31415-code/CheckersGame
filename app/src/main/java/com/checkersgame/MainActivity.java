@@ -369,6 +369,18 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private void recordWin(int winner) {
+        SharedPreferences.Editor editor = preferences.edit();
+        if (vsComputer) {
+            String key = winner == humanSide ? "wins_human" : "wins_ai";
+            editor.putInt(key, preferences.getInt(key, 0) + 1);
+        } else {
+            String key = winner == 1 ? "wins_white" : "wins_black";
+            editor.putInt(key, preferences.getInt(key, 0) + 1);
+        }
+        editor.apply();
+    }
+
     private void recordResult(int result) {
         if (!vsComputer) return;
         int level = Math.max(1, Math.min(9, difficulty));
@@ -378,6 +390,8 @@ public class MainActivity extends Activity {
                 preferences.getInt(statisticsKey(level, "played"), 0) + 1);
         editor.putInt(statisticsKey(level, metric),
                 preferences.getInt(statisticsKey(level, metric), 0) + 1);
+        editor.remove("wins_human").remove("wins_ai")
+                .remove("wins_white").remove("wins_black");
         editor.apply();
     }
 
@@ -522,7 +536,7 @@ public class MainActivity extends Activity {
         title.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
         title.setLetterSpacing(0.08f);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(46), 1));
-        Button menu = makeButton("Меню", false, this::requestExitGame);
+        Button menu = makeButton("Выход", false, this::requestExitGame);
         menu.setTextSize(13);
         menu.setMinHeight(dp(40));
         header.addView(menu, new LinearLayout.LayoutParams(dp(88), dp(40)));
@@ -599,36 +613,17 @@ public class MainActivity extends Activity {
     private void updatePieceCounters() {
         if (game == null || leftScoreView == null || rightScoreView == null) return;
         if (vsComputer) {
-            String playerSymbol = humanSide == 1 ? "⚪" : "⚫";
-            String aiSymbol = humanSide == 1 ? "⚫" : "⚪";
-            leftScoreView.setText(playerSymbol + " Игрок: " + countPieces(humanSide));
-            rightScoreView.setText(aiSymbol + " ИИ: " + countPieces(-humanSide));
+            leftScoreView.setText("Игрок: " + preferences.getInt("wins_human", 0) + " побед");
+            rightScoreView.setText("ИИ: " + preferences.getInt("wins_ai", 0) + " побед");
         } else {
-            leftScoreView.setText("⚪ Белые: " + countPieces(1));
-            rightScoreView.setText("⚫ Чёрные: " + countPieces(-1));
+            leftScoreView.setText("⚪ Белые: " + preferences.getInt("wins_white", 0) + " побед");
+            rightScoreView.setText("⚫ Чёрные: " + preferences.getInt("wins_black", 0) + " побед");
         }
     }
 
     private void requestExitGame() {
-        if (game == null) {
-            showMainMenu();
-            return;
-        }
-        AlertDialog.Builder builder = new AlertDialog.Builder(this)
-                .setTitle("Выйти из партии?")
-                .setMessage("Можно сохранить текущую позицию или выйти без сохранения.")
-                .setNegativeButton("Остаться", null)
-                .setNeutralButton("Выйти без сохранения", (dialog, which) -> {
-                    discardSavedGame();
-                    showMainMenu();
-                });
-        builder.setPositiveButton(gameFinished ? "В меню" : "Сохранить и выйти",
-                (dialog, which) -> {
-                    if (!gameFinished) saveGame(true);
-                    else saveGame(false);
-                    showMainMenu();
-                });
-        builder.show();
+        if (game != null && !gameFinished) saveGame(true);
+        showMainMenu();
     }
 
     private void discardSavedGame() {
@@ -926,18 +921,13 @@ public class MainActivity extends Activity {
         computerThinking = false;
         int winner = -game.turn;
         recordResult(winner);
+        recordWin(winner);
         String winnerName = winner == 1 ? "Белые" : "Чёрные";
         saveGame(false);
         refreshGameScreen();
         new AlertDialog.Builder(this)
                 .setTitle(winnerName + " победили")
-                .setMessage("Партию можно продолжить новой игрой с теми же настройками.")
-                .setPositiveButton("Следующая партия", (dialog, which) ->
-                        startGame(vsComputer, humanSide, difficulty))
-                .setNegativeButton("Выйти без сохранения", (dialog, which) -> {
-                    discardSavedGame();
-                    showMainMenu();
-                })
+                .setPositiveButton("Выход", (dialog, which) -> showMainMenu())
                 .setCancelable(false)
                 .show();
     }
@@ -950,13 +940,8 @@ public class MainActivity extends Activity {
         saveGame(false);
         refreshGameScreen();
         new AlertDialog.Builder(this).setTitle("Ничья")
-                .setMessage(reason + "\nМожно сразу начать следующую партию.")
-                .setPositiveButton("Следующая партия", (dialog, which) ->
-                        startGame(vsComputer, humanSide, difficulty))
-                .setNegativeButton("Выйти без сохранения", (dialog, which) -> {
-                    discardSavedGame();
-                    showMainMenu();
-                })
+                .setMessage(reason)
+                .setPositiveButton("Выход", (dialog, which) -> showMainMenu())
                 .setCancelable(false).show();
     }
 
