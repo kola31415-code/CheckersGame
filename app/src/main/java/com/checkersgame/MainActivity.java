@@ -357,24 +357,15 @@ public class MainActivity extends Activity {
 
     private void showStatistics() {
         StringBuilder text = new StringBuilder();
-        text.append("Победы игрока и ИИ — отдельно по каждому уровню\\n\\n");
         for (int level = 1; level <= 9; level++) {
-            int played = preferences.getInt(statisticsKey(level, "played"), 0);
-            int playerWhite = preferences.getInt(statisticsKey(level, "player_white"), 0);
-            int playerBlack = preferences.getInt(statisticsKey(level, "player_black"), 0);
-            int aiWhite = preferences.getInt(statisticsKey(level, "ai_white"), 0);
-            int aiBlack = preferences.getInt(statisticsKey(level, "ai_black"), 0);
-            int draws = preferences.getInt(statisticsKey(level, "draws"), 0);
-
-            text.append("УРОВЕНЬ ").append(level).append("\\n")
-                    .append("                    Белые   Чёрные\\n")
-                    .append("Игрок               ").append(playerWhite).append("       ")
-                    .append(playerBlack).append("\\n")
-                    .append("ИИ                  ").append(aiWhite).append("       ")
-                    .append(aiBlack).append("\\n")
-                    .append("Ничьи: ").append(draws)
-                    .append("    Всего партий: ").append(played)
-                    .append("\\n\\n");
+            text.append("Уровень ").append(level).append("\\n")
+                    .append("Ничьи: ").append(preferences.getInt(statisticsKey(level, "draws"), 0)).append("\\n")
+                    .append("Игрок:\\n")
+                    .append("  Победа за белых — ").append(preferences.getInt(statisticsKey(level, "player_white"), 0)).append("\\n")
+                    .append("  Победа за чёрных — ").append(preferences.getInt(statisticsKey(level, "player_black"), 0)).append("\\n")
+                    .append("ИИ:\\n")
+                    .append("  Победа за белых — ").append(preferences.getInt(statisticsKey(level, "ai_white"), 0)).append("\\n")
+                    .append("  Победа за чёрных — ").append(preferences.getInt(statisticsKey(level, "ai_black"), 0)).append("\\n\\n");
         }
 
         TextView content = new TextView(this);
