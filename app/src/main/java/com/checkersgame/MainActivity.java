@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
     private static final int ACCENT = 0xff79a879;
     private static final int TEXT = 0xffffffff;
     private static final int MUTED = 0xffb8c2b8;
+    private static boolean sessionCountersInitialized = false;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ArrayList<Snapshot> history = new ArrayList<>();
@@ -84,7 +85,10 @@ public class MainActivity extends Activity {
         boardTheme = preferences.getInt("boardTheme", 0);
         migrateStatisticsToComputerOnly();
         migrateStatisticsByDifficulty();
-        resetVictoryCounters();
+        if (!sessionCountersInitialized) {
+            resetVictoryCounters();
+            sessionCountersInitialized = true;
+        }
         Window window = getWindow();
         window.setStatusBarColor(BG);
         window.setNavigationBarColor(BG);
