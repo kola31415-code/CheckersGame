@@ -358,14 +358,14 @@ public class MainActivity extends Activity {
     private void showStatistics() {
         StringBuilder text = new StringBuilder();
         for (int level = 1; level <= 9; level++) {
-            text.append("Уровень ").append(level).append("\\n")
-                    .append("Ничьи: ").append(preferences.getInt(statisticsKey(level, "draws"), 0)).append("\\n")
-                    .append("Игрок:\\n")
-                    .append("  Победа за белых — ").append(preferences.getInt(statisticsKey(level, "player_white"), 0)).append("\\n")
-                    .append("  Победа за чёрных — ").append(preferences.getInt(statisticsKey(level, "player_black"), 0)).append("\\n")
-                    .append("ИИ:\\n")
-                    .append("  Победа за белых — ").append(preferences.getInt(statisticsKey(level, "ai_white"), 0)).append("\\n")
-                    .append("  Победа за чёрных — ").append(preferences.getInt(statisticsKey(level, "ai_black"), 0)).append("\\n\\n");
+            text.append("Уровень ").append(level).append("\n")
+                    .append("Ничьи: ").append(preferences.getInt(statisticsKey(level, "draws"), 0)).append("\n")
+                    .append("Игрок:\n")
+                    .append("  Победа за белых — ").append(preferences.getInt(statisticsKey(level, "player_white"), 0)).append("\n")
+                    .append("  Победа за чёрных — ").append(preferences.getInt(statisticsKey(level, "player_black"), 0)).append("\n")
+                    .append("ИИ:\n")
+                    .append("  Победа за белых — ").append(preferences.getInt(statisticsKey(level, "ai_white"), 0)).append("\n")
+                    .append("  Победа за чёрных — ").append(preferences.getInt(statisticsKey(level, "ai_black"), 0)).append("\n\n");
         }
 
         TextView content = new TextView(this);
