@@ -333,6 +333,8 @@ public class MainActivity extends Activity {
             editor.remove(statisticsKey(level, "black"));
             editor.remove(statisticsKey(level, "draws"));
         }
+        editor.remove("wins_human").remove("wins_ai")
+                .remove("wins_white").remove("wins_black");
         editor.apply();
     }
 
@@ -390,8 +392,6 @@ public class MainActivity extends Activity {
                 preferences.getInt(statisticsKey(level, "played"), 0) + 1);
         editor.putInt(statisticsKey(level, metric),
                 preferences.getInt(statisticsKey(level, metric), 0) + 1);
-        editor.remove("wins_human").remove("wins_ai")
-                .remove("wins_white").remove("wins_black");
         editor.apply();
     }
 
@@ -923,13 +923,9 @@ public class MainActivity extends Activity {
         recordResult(winner);
         recordWin(winner);
         String winnerName = winner == 1 ? "Белые" : "Чёрные";
-        saveGame(false);
-        refreshGameScreen();
-        new AlertDialog.Builder(this)
-                .setTitle(winnerName + " победили")
-                .setPositiveButton("Выход", (dialog, which) -> showMainMenu())
-                .setCancelable(false)
-                .show();
+        // Победа завершает раунд без всплывающего окна.
+        // Сразу начинается новый раунд с теми же настройками.
+        startGame(vsComputer, humanSide, difficulty);
     }
 
     private void finishDraw(String reason) {
@@ -937,12 +933,8 @@ public class MainActivity extends Activity {
         gameFinished = true;
         recordResult(0);
         computerThinking = false;
-        saveGame(false);
-        refreshGameScreen();
-        new AlertDialog.Builder(this).setTitle("Ничья")
-                .setMessage(reason)
-                .setPositiveButton("Выход", (dialog, which) -> showMainMenu())
-                .setCancelable(false).show();
+        // После ничьей также автоматически начинается новый раунд.
+        startGame(vsComputer, humanSide, difficulty);
     }
 
     private void continueSavedGame() {
