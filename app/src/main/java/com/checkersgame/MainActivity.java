@@ -1,8 +1,12 @@
 package com.checkersgame;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -10,13 +14,16 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
+import android.view.animation.LinearInterpolator;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -39,6 +46,8 @@ public class MainActivity extends Activity {
     private GameEngine game;
     private BoardView boardView;
     private TextView statusView;
+    private TextView leftScoreView;
+    private TextView rightScoreView;
     private Button undoButton;
     private Button hintButton;
     private GameEngine.Move hintMove;
@@ -51,6 +60,14 @@ public class MainActivity extends Activity {
     private int difficulty = 1;
     private boolean computerThinking = false;
     private boolean gameFinished = false;
+    private ValueAnimator pieceAnimator;
+    private ArrayList<GameEngine.Cell> animatedPath;
+    private int animatedFromRow;
+    private int animatedFromCol;
+    private int animatedPiece;
+    private float animationProgress;
+    private boolean moveAnimating;
+    private long inputAllowedAt;
 
     private static final class Snapshot {
         final String board;
@@ -66,6 +83,7 @@ public class MainActivity extends Activity {
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         boardTheme = preferences.getInt("boardTheme", 0);
         migrateStatisticsToComputerOnly();
+        migrateStatisticsByDifficulty();
         Window window = getWindow();
         window.setStatusBarColor(BG);
         window.setNavigationBarColor(BG);
@@ -105,11 +123,15 @@ public class MainActivity extends Activity {
 
     private void showMainMenu() {
         handler.removeCallbacksAndMessages(null);
+        cancelMoveAnimation();
         boardView = null;
         statusView = null;
+        leftScoreView = null;
+        rightScoreView = null;
         undoButton = null;
         hintButton = null;
         computerThinking = false;
+        game = null;
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -187,6 +209,15 @@ public class MainActivity extends Activity {
         preferences.edit().putInt("statsPlayed", 0).putInt("statsWhite", 0)
                 .putInt("statsBlack", 0).putInt("statsDraws", 0)
                 .putBoolean("statsComputerOnly_v1", true).apply();
+    }
+
+    private void migrateStatisticsByDifficulty() {
+        if (preferences.getBoolean("statsByDifficulty_v1", false)) return;
+        // The previous aggregate counters did not record a difficulty, so they cannot
+        // be redistributed accurately. Start clean level-specific counters once.
+        preferences.edit().remove("statsPlayed").remove("statsWhite")
+                .remove("statsBlack").remove("statsDraws")
+                .putBoolean("statsByDifficulty_v1", true).apply();
     }
 
     private RulesConfig loadRules(String prefix, RulesConfig fallback) {
@@ -290,33 +321,64 @@ public class MainActivity extends Activity {
                 }).show();
     }
 
+    private String statisticsKey(int level, String metric) {
+        return "stats_level_" + level + "_" + metric;
+    }
+
+    private void resetStatistics() {
+        SharedPreferences.Editor editor = preferences.edit();
+        for (int level = 1; level <= 9; level++) {
+            editor.remove(statisticsKey(level, "played"));
+            editor.remove(statisticsKey(level, "white"));
+            editor.remove(statisticsKey(level, "black"));
+            editor.remove(statisticsKey(level, "draws"));
+        }
+        editor.apply();
+    }
+
     private void showStatistics() {
-        int played = preferences.getInt("statsPlayed", 0);
-        int white = preferences.getInt("statsWhite", 0);
-        int black = preferences.getInt("statsBlack", 0);
-        int draws = preferences.getInt("statsDraws", 0);
-        String stats = "Партии против компьютера\n\n"
-                + "Сыграно партий: " + played + "\n"
-                + "Побед белых: " + white + "\n"
-                + "Побед чёрных: " + black + "\n"
-                + "Ничьих: " + draws;
+        StringBuilder text = new StringBuilder();
+        text.append("Партии против компьютера — отдельно по каждому уровню\\n\\n");
+        for (int level = 1; level <= 9; level++) {
+            int played = preferences.getInt(statisticsKey(level, "played"), 0);
+            int white = preferences.getInt(statisticsKey(level, "white"), 0);
+            int black = preferences.getInt(statisticsKey(level, "black"), 0);
+            int draws = preferences.getInt(statisticsKey(level, "draws"), 0);
+            text.append("Уровень ").append(level).append(": ").append(played).append(" партий\\n")
+                    .append("Белые: ").append(white)
+                    .append("   Чёрные: ").append(black)
+                    .append("   Ничьи: ").append(draws).append("\\n\\n");
+        }
+
+        TextView content = new TextView(this);
+        content.setText(text.toString());
+        content.setTextColor(TEXT);
+        content.setTextSize(15);
+        content.setPadding(dp(18), dp(12), dp(18), dp(12));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
+
         new AlertDialog.Builder(this).setTitle("Статистика")
-                .setMessage(stats).setPositiveButton("Закрыть", null)
+                .setView(scroll)
+                .setPositiveButton("Закрыть", null)
                 .setNeutralButton("Сбросить", (dialog, which) ->
                         new AlertDialog.Builder(this).setTitle("Сбросить статистику?")
                                 .setNegativeButton("Отмена", null)
-                                .setPositiveButton("Сбросить", (d, w) -> preferences.edit()
-                                        .putInt("statsPlayed", 0).putInt("statsWhite", 0)
-                                        .putInt("statsBlack", 0).putInt("statsDraws", 0).apply())
-                                .show()).show();
+                                .setPositiveButton("Сбросить", (d, w) -> resetStatistics())
+                                .show())
+                .show();
     }
 
     private void recordResult(int result) {
         if (!vsComputer) return;
-        preferences.edit().putInt("statsPlayed", preferences.getInt("statsPlayed", 0) + 1)
-                .putInt(result == 1 ? "statsWhite" : result == -1 ? "statsBlack" : "statsDraws",
-                        preferences.getInt(result == 1 ? "statsWhite" : result == -1 ? "statsBlack" : "statsDraws", 0) + 1)
-                .apply();
+        int level = Math.max(1, Math.min(9, difficulty));
+        String metric = result == 1 ? "white" : result == -1 ? "black" : "draws";
+        SharedPreferences.Editor editor = preferences.edit();
+        editor.putInt(statisticsKey(level, "played"),
+                preferences.getInt(statisticsKey(level, "played"), 0) + 1);
+        editor.putInt(statisticsKey(level, metric),
+                preferences.getInt(statisticsKey(level, metric), 0) + 1);
+        editor.apply();
     }
 
     private void chooseBoardTheme() {
@@ -335,12 +397,87 @@ public class MainActivity extends Activity {
     }
 
     private void chooseSide() {
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("За кого играть?")
-                .setItems(new String[]{"Белыми — первый ход", "Чёрными — компьютер начнёт"}, (dialog, which) -> {
-                    int side = which == 0 ? 1 : -1;
-                    chooseDifficulty(side);
-                }).show();
+                .create();
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(14), dp(8), dp(14), dp(14));
+        TextView hint = label("Выбери цвет своих шашек", 14, MUTED, false);
+        LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-1, dp(38));
+        content.addView(hint, hintParams);
+
+        LinearLayout choices = new LinearLayout(this);
+        choices.setOrientation(LinearLayout.HORIZONTAL);
+        choices.setGravity(Gravity.CENTER);
+        choices.addView(createSideChoice("Белые", true, () -> {
+            dialog.dismiss();
+            chooseDifficulty(1);
+        }), new LinearLayout.LayoutParams(0, dp(166), 1f));
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(dp(10), 1);
+        choices.addView(new View(this), gap);
+        choices.addView(createSideChoice("Чёрные", false, () -> {
+            dialog.dismiss();
+            chooseDifficulty(-1);
+        }), new LinearLayout.LayoutParams(0, dp(166), 1f));
+        content.addView(choices);
+        dialog.setView(content);
+        dialog.show();
+    }
+
+    private LinearLayout createSideChoice(String title, boolean white, Runnable action) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(8), dp(8), dp(8), dp(8));
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(PANEL);
+        background.setCornerRadius(dp(18));
+        background.setStroke(dp(1), 0xff405d43);
+        card.setBackground(background);
+        card.setClickable(true);
+        card.setFocusable(true);
+
+        ImageView image = checkerImage(white);
+        card.addView(image, new LinearLayout.LayoutParams(dp(88), dp(88)));
+        TextView caption = label(title, 18, TEXT, true);
+        LinearLayout.LayoutParams captionParams = new LinearLayout.LayoutParams(-1, dp(44));
+        captionParams.topMargin = dp(4);
+        card.addView(caption, captionParams);
+        card.setOnClickListener(v -> action.run());
+        return card;
+    }
+
+    private ImageView checkerImage(boolean white) {
+        int size = dp(88);
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float cx = size / 2f;
+        float cy = size / 2f;
+        float radius = size * 0.39f;
+
+        p.setColor(0x88000000);
+        canvas.drawCircle(cx, cy + dp(3), radius + dp(2), p);
+        p.setColor(white ? 0xff8d887b : 0xff101613);
+        canvas.drawCircle(cx, cy, radius, p);
+        p.setColor(white ? 0xfff5f0e2 : 0xff282f2b);
+        canvas.drawCircle(cx, cy - dp(2), radius * 0.88f, p);
+
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(Math.max(dp(1), size * 0.025f));
+        p.setColor(white ? 0xffc7b99f : 0xff65736b);
+        canvas.drawCircle(cx, cy - dp(2), radius * 0.68f, p);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(white ? 0x99ffffff : 0x557c8b80);
+        canvas.drawCircle(cx - radius * 0.23f, cy - radius * 0.30f, radius * 0.13f, p);
+
+        ImageView image = new ImageView(this);
+        image.setImageBitmap(bitmap);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image.setContentDescription(white ? "Белая шашка" : "Чёрная шашка");
+        return image;
     }
 
     private void chooseDifficulty(int side) {
@@ -354,6 +491,8 @@ public class MainActivity extends Activity {
 
     private void startGame(boolean againstComputer, int side, int level) {
         handler.removeCallbacksAndMessages(null);
+        cancelMoveAnimation();
+        inputAllowedAt = 0L;
         vsComputer = againstComputer;
         humanSide = side;
         difficulty = level;
@@ -383,10 +522,7 @@ public class MainActivity extends Activity {
         title.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
         title.setLetterSpacing(0.08f);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(46), 1));
-        Button menu = makeButton("Меню", false, () -> {
-            saveGame(!gameFinished);
-            showMainMenu();
-        });
+        Button menu = makeButton("Меню", false, this::requestExitGame);
         menu.setTextSize(13);
         menu.setMinHeight(dp(40));
         header.addView(menu, new LinearLayout.LayoutParams(dp(88), dp(40)));
@@ -401,6 +537,21 @@ public class MainActivity extends Activity {
         statusParams.topMargin = dp(6);
         statusParams.bottomMargin = dp(8);
         root.addView(statusView, statusParams);
+
+        LinearLayout counters = new LinearLayout(this);
+        counters.setOrientation(LinearLayout.HORIZONTAL);
+        counters.setGravity(Gravity.CENTER_VERTICAL);
+        leftScoreView = label("", 14, TEXT, true);
+        rightScoreView = label("", 14, TEXT, true);
+        styleScoreCounter(leftScoreView);
+        styleScoreCounter(rightScoreView);
+        LinearLayout.LayoutParams leftCounterParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        leftCounterParams.rightMargin = dp(5);
+        LinearLayout.LayoutParams rightCounterParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        rightCounterParams.leftMargin = dp(5);
+        counters.addView(leftScoreView, leftCounterParams);
+        counters.addView(rightScoreView, rightCounterParams);
+        root.addView(counters, new LinearLayout.LayoutParams(-1, dp(46)));
 
         boardView = new BoardView();
         LinearLayout.LayoutParams boardParams = new LinearLayout.LayoutParams(-1, 0, 1f);
@@ -420,6 +571,116 @@ public class MainActivity extends Activity {
         addControl(controls, restart);
         root.addView(controls, new LinearLayout.LayoutParams(-1, dp(52)));
         setContentView(root);
+    }
+
+    private void styleScoreCounter(TextView view) {
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(PANEL);
+        background.setCornerRadius(dp(12));
+        background.setStroke(dp(1), 0xff26372b);
+        view.setBackground(background);
+        view.setPadding(dp(7), 0, dp(7), 0);
+        view.setSingleLine(true);
+        view.setGravity(Gravity.CENTER);
+        view.setTextSize(13);
+    }
+
+    private int countPieces(int side) {
+        if (game == null) return 0;
+        int count = 0;
+        for (int row = 0; row < 8; row++) {
+            for (int col = 0; col < 8; col++) {
+                if (game.board[row][col] * side > 0) count++;
+            }
+        }
+        return count;
+    }
+
+    private void updatePieceCounters() {
+        if (game == null || leftScoreView == null || rightScoreView == null) return;
+        if (vsComputer) {
+            String playerSymbol = humanSide == 1 ? "⚪" : "⚫";
+            String aiSymbol = humanSide == 1 ? "⚫" : "⚪";
+            leftScoreView.setText(playerSymbol + " Игрок: " + countPieces(humanSide));
+            rightScoreView.setText(aiSymbol + " ИИ: " + countPieces(-humanSide));
+        } else {
+            leftScoreView.setText("⚪ Белые: " + countPieces(1));
+            rightScoreView.setText("⚫ Чёрные: " + countPieces(-1));
+        }
+    }
+
+    private void requestExitGame() {
+        if (game == null) {
+            showMainMenu();
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle("Выйти из партии?")
+                .setMessage("Можно сохранить текущую позицию или выйти без сохранения.")
+                .setNegativeButton("Остаться", null)
+                .setNeutralButton("Выйти без сохранения", (dialog, which) -> {
+                    discardSavedGame();
+                    showMainMenu();
+                });
+        builder.setPositiveButton(gameFinished ? "В меню" : "Сохранить и выйти",
+                (dialog, which) -> {
+                    if (!gameFinished) saveGame(true);
+                    else saveGame(false);
+                    showMainMenu();
+                });
+        builder.show();
+    }
+
+    private void discardSavedGame() {
+        if (preferences == null) return;
+        preferences.edit().putBoolean("active", false)
+                .remove("board").remove("turn").remove("history")
+                .remove("vsComputer").remove("humanSide").remove("difficulty")
+                .apply();
+    }
+
+    private void cancelMoveAnimation() {
+        ValueAnimator current = pieceAnimator;
+        pieceAnimator = null;
+        if (current != null) current.cancel();
+        moveAnimating = false;
+        animatedPath = null;
+        animationProgress = 0f;
+    }
+
+    private void startMoveAnimation(GameEngine.Move move) {
+        if (boardView == null || game == null || move == null || move.path.isEmpty()) return;
+        cancelMoveAnimation();
+        animatedFromRow = move.fromRow;
+        animatedFromCol = move.fromCol;
+        animatedPath = new ArrayList<>(move.path);
+        GameEngine.Cell last = move.path.get(move.path.size() - 1);
+        animatedPiece = game.board[last.row][last.col];
+        animationProgress = 0f;
+        moveAnimating = true;
+
+        ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+        pieceAnimator = animator;
+        animator.setDuration(50L);
+        animator.setInterpolator(new LinearInterpolator());
+        animator.addUpdateListener(value -> {
+            animationProgress = (Float) value.getAnimatedValue();
+            if (boardView != null) boardView.invalidate();
+        });
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                if (pieceAnimator != animation) return;
+                pieceAnimator = null;
+                moveAnimating = false;
+                animatedPath = null;
+                inputAllowedAt = SystemClock.uptimeMillis() + 50L;
+                if (boardView != null) boardView.invalidate();
+                handler.postDelayed(() -> {
+                    if (game != null) runComputerIfNeeded();
+                }, 50L);
+            }
+        });
+        animator.start();
     }
 
     private void addControl(LinearLayout row, Button button) {
@@ -445,10 +706,12 @@ public class MainActivity extends Activity {
             undoButton.setAlpha(canUndo() ? 1f : 0.42f);
         }
         if (hintButton != null) {
-            boolean available = !gameFinished && !computerThinking && !hintThinking && !isComputerTurn();
+            boolean available = !gameFinished && !computerThinking && !hintThinking
+                    && !moveAnimating && !isComputerTurn();
             hintButton.setEnabled(available);
             hintButton.setAlpha(available ? 1f : 0.45f);
         }
+        updatePieceCounters();
         if (boardView != null) boardView.invalidate();
     }
 
@@ -505,7 +768,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean canUndo() {
-        if (game == null || history.size() <= 1 || gameFinished) return false;
+        if (game == null || history.size() <= 1 || gameFinished || moveAnimating) return false;
         if (!vsComputer) return true;
         int steps = game.turn == humanSide ? 2 : 1;
         return history.size() - 1 >= steps;
@@ -544,7 +807,8 @@ public class MainActivity extends Activity {
     }
 
     private void onBoardTap(int row, int col) {
-        if (game == null || gameFinished || computerThinking || isComputerTurn()) return;
+        if (game == null || gameFinished || computerThinking || moveAnimating
+                || SystemClock.uptimeMillis() < inputAllowedAt || isComputerTurn()) return;
 
         if (selectedMoves != null && !selectedMoves.isEmpty()) {
             ArrayList<GameEngine.Move> matching = new ArrayList<>();
@@ -589,6 +853,7 @@ public class MainActivity extends Activity {
     private void applyMove(GameEngine.Move move) {
         String notation = moveNotation(move);
         game.apply(move);
+        startMoveAnimation(move);
         hintMove = null;
         history.add(new Snapshot(game.serialize(), game.turn, notation));
         if (history.size() > 101) history.remove(0);
@@ -617,7 +882,7 @@ public class MainActivity extends Activity {
     }
 
     private void runComputerIfNeeded() {
-        if (!isComputerTurn() || gameFinished || game == null || computerThinking) return;
+        if (!isComputerTurn() || gameFinished || game == null || computerThinking || moveAnimating) return;
         computerThinking = true;
         refreshGameScreen();
         final GameEngine expectedGame = game;
@@ -634,6 +899,7 @@ public class MainActivity extends Activity {
                 }
                 String notation = moveNotation(move);
                 game.apply(move);
+                startMoveAnimation(move);
                 history.add(new Snapshot(game.serialize(), game.turn, notation));
                 if (history.size() > 101) history.remove(0);
                 saveGame(true);
@@ -659,9 +925,13 @@ public class MainActivity extends Activity {
         refreshGameScreen();
         new AlertDialog.Builder(this)
                 .setTitle(winnerName + " победили")
-                .setMessage("У соперника не осталось допустимых ходов.")
-                .setPositiveButton("Новая партия", (dialog, which) -> startGame(vsComputer, humanSide, difficulty))
-                .setNegativeButton("В меню", (dialog, which) -> showMainMenu())
+                .setMessage("Партию можно продолжить новой игрой с теми же настройками.")
+                .setPositiveButton("Следующая партия", (dialog, which) ->
+                        startGame(vsComputer, humanSide, difficulty))
+                .setNegativeButton("Выйти без сохранения", (dialog, which) -> {
+                    discardSavedGame();
+                    showMainMenu();
+                })
                 .setCancelable(false)
                 .show();
     }
@@ -674,9 +944,13 @@ public class MainActivity extends Activity {
         saveGame(false);
         refreshGameScreen();
         new AlertDialog.Builder(this).setTitle("Ничья")
-                .setMessage(reason)
-                .setPositiveButton("Новая партия", (dialog, which) -> startGame(vsComputer, humanSide, difficulty))
-                .setNegativeButton("В меню", (dialog, which) -> showMainMenu())
+                .setMessage(reason + "\nМожно сразу начать следующую партию.")
+                .setPositiveButton("Следующая партия", (dialog, which) ->
+                        startGame(vsComputer, humanSide, difficulty))
+                .setNegativeButton("Выйти без сохранения", (dialog, which) -> {
+                    discardSavedGame();
+                    showMainMenu();
+                })
                 .setCancelable(false).show();
     }
 
@@ -755,10 +1029,8 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (boardView != null && game != null) {
-            saveGame(!gameFinished);
-            showMainMenu();
-        } else super.onBackPressed();
+        if (boardView != null && game != null) requestExitGame();
+        else super.onBackPressed();
     }
 
     private final class BoardView extends View {
@@ -801,7 +1073,12 @@ public class MainActivity extends Activity {
                         paint.setColor(0x8879b88c);
                         canvas.drawRect(x, y, x + cell, y + cell, paint);
                     }
-                    drawPiece(canvas, game.board[row][col], x + cell / 2f, y + cell / 2f, cell);
+                    int visiblePiece = game.board[row][col];
+                    if (moveAnimating && animatedPath != null && !animatedPath.isEmpty()) {
+                        GameEngine.Cell destination = animatedPath.get(animatedPath.size() - 1);
+                        if (row == destination.row && col == destination.col) visiblePiece = 0;
+                    }
+                    drawPiece(canvas, visiblePiece, x + cell / 2f, y + cell / 2f, cell);
                 }
             }
 
@@ -860,6 +1137,28 @@ public class MainActivity extends Activity {
             crown.close();
             paint.setColor(white ? 0xff8a6a2c : 0xffe3bd5a);
             canvas.drawPath(crown, paint);
+        }
+
+            if (moveAnimating && animatedPath != null && !animatedPath.isEmpty()) {
+                int segments = animatedPath.size();
+                float position = Math.min(0.9999f, animationProgress) * segments;
+                int segment = Math.min(segments - 1, (int) position);
+                float fraction = position - segment;
+                int fromRow = segment == 0 ? animatedFromRow : animatedPath.get(segment - 1).row;
+                int fromCol = segment == 0 ? animatedFromCol : animatedPath.get(segment - 1).col;
+                GameEngine.Cell target = animatedPath.get(segment);
+                int displayFromRow = flipped ? 7 - fromRow : fromRow;
+                int displayFromCol = flipped ? 7 - fromCol : fromCol;
+                int displayToRow = flipped ? 7 - target.row : target.row;
+                int displayToCol = flipped ? 7 - target.col : target.col;
+                float fromX = left + (displayFromCol + 0.5f) * cell;
+                float fromY = top + (displayFromRow + 0.5f) * cell;
+                float toX = left + (displayToCol + 0.5f) * cell;
+                float toY = top + (displayToRow + 0.5f) * cell;
+                drawPiece(canvas, animatedPiece,
+                        fromX + (toX - fromX) * fraction,
+                        fromY + (toY - fromY) * fraction, cell);
+            }
         }
 
         @Override public boolean onTouchEvent(MotionEvent event) {
