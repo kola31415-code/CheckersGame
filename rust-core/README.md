@@ -16,3 +16,10 @@ No runtime network permission or remote service is required.
 
 
 Move execution is also implemented in Rust and exposed through JNI. The Android engine validates the selected move against the current legal-move set before applying it; the Java implementation remains a fallback when the native library is unavailable.
+
+
+Saved-position validation and match-history sanitation are also handled by Rust
+through JNI. Rust validates the 64-cell board encoding and side-to-move value,
+filters malformed history records, bounds stored history to the latest 101
+entries, and limits move labels. Android `SharedPreferences` remains the
+storage provider; Rust does not access Android storage APIs directly.
