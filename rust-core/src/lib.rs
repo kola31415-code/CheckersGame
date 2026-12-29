@@ -309,3 +309,37 @@ mod search_tests {
         assert_ne!(after,board);
     }
 }
+
+
+fn parse_indices(value: &str) -> Option<Vec<usize>> {
+    if value.is_empty() { return Some(Vec::new()); }
+    value.split(',').map(|part| part.parse::<usize>().ok().filter(|v| *v < 64)).collect()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeApplyMove(
+    mut env: JNIEnv, _class: JClass, board: JString, from: jint,
+    path: JString, victims: JString, flags: jint,
+) -> jni::sys::jstring {
+    let board_text: String = match env.get_string(&board) { Ok(v) => v.into(), Err(_) => return std::ptr::null_mut() };
+    let path_text: String = match env.get_string(&path) { Ok(v) => v.into(), Err(_) => return std::ptr::null_mut() };
+    let victims_text: String = match env.get_string(&victims) { Ok(v) => v.into(), Err(_) => return std::ptr::null_mut() };
+    let Some(decoded) = decode_board(&board_text) else { return std::ptr::null_mut(); };
+    if from < 0 || from >= 64 { return std::ptr::null_mut(); }
+    let Some(path_indices) = parse_indices(&path_text) else { return std::ptr::null_mut(); };
+    let Some(victim_indices) = parse_indices(&victims_text) else { return std::ptr::null_mut(); };
+    if path_indices.is_empty() || (!victim_indices.is_empty() && path_indices.len() != victim_indices.len()) {
+        return std::ptr::null_mut();
+    }
+    let turn = decoded[from as usize].signum();
+    if turn == 0 { return std::ptr::null_mut(); }
+    let mv = (from as usize, path_indices, victim_indices);
+    if !legal_moves(&decoded, turn, flags).iter()
+        .any(|candidate| candidate.0 == mv.0 && candidate.1 == mv.1 && candidate.2 == mv.2) {
+        return std::ptr::null_mut();
+    }
+    let result = apply_move(&decoded, &mv, flags).iter().map(|p| match *p {
+        1 => 'w', -1 => 'b', 2 => 'W', -2 => 'B', _ => '.'
+    }).collect::<String>();
+    match env.new_string(result) { Ok(v) => v.into_raw(), Err(_) => std::ptr::null_mut() }
+}
