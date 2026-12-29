@@ -1022,8 +1022,21 @@ public class MainActivity extends Activity {
     }
 
     private void continueSavedGame() {
-        String encoded = preferences.getString("board", "");
-        int nextTurn = preferences.getInt("turn", 1);
+        String encoded;
+        int nextTurn;
+        String[] versionedSave = RustCheckers.decodeSavedState(preferences.getString("saveState", null));
+        if (versionedSave != null) {
+            encoded = versionedSave[0];
+            try { nextTurn = Integer.parseInt(versionedSave[1]); }
+            catch (NumberFormatException invalidSave) {
+                showMainMenu();
+                return;
+            }
+        } else {
+            // Backward compatibility for saves created before the versioned Rust format.
+            encoded = preferences.getString("board", "");
+            nextTurn = preferences.getInt("turn", 1);
+        }
         RulesConfig savedRules = loadRules("gameRule_", loadGlobalRules());
         GameEngine restored = GameEngine.fromSaved(encoded, nextTurn, savedRules);
         if (restored == null) {
@@ -1105,6 +1118,8 @@ public class MainActivity extends Activity {
                 .putInt("humanSide", humanSide)
                 .putInt("difficulty", difficulty)
                 .putString("history", historyToStore);
+        String versionedSave = RustCheckers.encodeSavedState(game.serialize(), game.turn);
+        if (versionedSave != null) editor.putString("saveState", versionedSave);
         saveRules(editor, "gameRule_", game.rules);
         editor.apply();
     }
