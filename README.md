@@ -9,11 +9,11 @@ Offline Android app for Russian checkers. This is an independent implementation,
 - Editable rules for new games: mandatory capture, backward capture by men, Turkish-strike blocking, promotion continuation and maximum-capture selection.
 - Each saved game keeps the rule set it started with.
 - Move hints, move history, undo and automatic local save, with an option to leave without saving.
-- Smooth 210 ms checker movement animation with a pulsing muted-green glow and a short input cooldown.
-- Separate move and capture sound effects, with a persistent sound setting.
+- Smooth 245 ms checker movement animation, brighter neon-green glow, and a distinct capture pulse with input cooldown.
+- Separate move and capture sound effects with a sharper two-part capture cue and a persistent sound setting.
 - Live remaining-piece counters for both sides in computer and local two-player games.
 - Four board palettes, including a black-and-white board matching the launcher artwork.
-- Dark navy interface with blue primary controls and muted green secondary highlights.
+- High-contrast black-and-white interface with neon-green primary controls, edge highlights and animated glow.
 - Statistics are stored separately for each of the nine computer difficulty levels. Local two-player games are excluded.
 - No ads, analytics SDKs, network permissions or online services.
 
