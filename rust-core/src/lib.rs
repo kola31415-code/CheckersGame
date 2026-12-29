@@ -1,0 +1,311 @@
+use jni::objects::{JClass, JString};
+use jni::sys::jint;
+use jni::JNIEnv;
+
+const BOARD_CELLS: usize = 64;
+
+fn evaluate(board: &str, perspective: i32) -> i32 {
+    if board.len() != BOARD_CELLS || !(perspective == 1 || perspective == -1) { return 0; }
+    let mut score = 0_i32;
+    for (index, piece) in board.bytes().enumerate() {
+        let row = (index / 8) as i32;
+        let col = (index % 8) as i32;
+        let (side, mut value) = match piece {
+            b'w' => (1, 100), b'b' => (-1, 100),
+            b'W' => (1, 320), b'B' => (-1, 320),
+            b'.' => continue, _ => return 0,
+        };
+        if piece == b'w' { value += (6 - row) * 3; }
+        if piece == b'b' { value += (row - 1) * 3; }
+        if (2..=5).contains(&row) && (2..=5).contains(&col) { value += 4; }
+        score += side * value;
+    }
+    score * perspective
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeEvaluate(
+    mut env: JNIEnv, _class: JClass, board: JString, perspective: jint,
+) -> jint {
+    let text: String = match env.get_string(&board) { Ok(value) => value.into(), Err(_) => return 0 };
+    evaluate(&text, perspective)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::evaluate;
+    #[test] fn evaluates_material_from_both_sides() {
+        let board = "w...............................................................";
+        assert_eq!(evaluate(board, 1), 118);
+        assert_eq!(evaluate(board, -1), -118);
+    }
+    #[test] fn rejects_invalid_board() { assert_eq!(evaluate("invalid", 1), 0); }
+}
+
+
+#[derive(Clone, Copy)]
+struct MoveStep { to: usize, victim: usize }
+
+fn inside(row: i32, col: i32) -> bool { (0..8).contains(&row) && (0..8).contains(&col) }
+fn dirs() -> [(i32, i32); 4] { [(-1,-1),(-1,1),(1,-1),(1,1)] }
+
+fn jumps(board: &[i8; 64], pos: usize, piece: i8, visited: &[bool;64],
+          captured: &[bool;64], backward: bool) -> Vec<MoveStep> {
+    let row=(pos/8) as i32; let col=(pos%8) as i32;
+    let mut out=Vec::new();
+    if piece.abs()==1 {
+        for (dr,dc) in dirs() {
+            if !backward && dr != -(piece.signum() as i32) { continue; }
+            let vr=row+dr; let vc=col+dc; let tr=row+2*dr; let tc=col+2*dc;
+            if !inside(vr,vc)||!inside(tr,tc) {continue;}
+            let victim=(vr*8+vc) as usize; let target=(tr*8+tc) as usize;
+            if board[victim]*piece<0 && !captured[victim] && board[target]==0 && !visited[target] {
+                out.push(MoveStep{to:target,victim});
+            }
+        }
+    } else {
+        for (dr,dc) in dirs() {
+            let (mut r,mut c)=(row+dr,col+dc);
+            while inside(r,c) && board[(r*8+c) as usize]==0 {r+=dr;c+=dc;}
+            if !inside(r,c) {continue;}
+            let victim=(r*8+c) as usize;
+            if board[victim]*piece>=0 || captured[victim] {continue;}
+            r+=dr;c+=dc;
+            while inside(r,c) && board[(r*8+c) as usize]==0 {
+                let target=(r*8+c) as usize;
+                if !visited[target] {out.push(MoveStep{to:target,victim});}
+                r+=dr;c+=dc;
+            }
+        }
+    }
+    out
+}
+
+fn capture_search(board: [i8;64], pos: usize, start: usize, piece: i8,
+                  path: &mut Vec<usize>, victims: &mut Vec<usize>,
+                  visited: [bool;64], captured: [bool;64],
+                  backward: bool, turkish: bool, promotion_continues: bool,
+                  out: &mut Vec<(usize,Vec<usize>,Vec<usize>)>) {
+    let options=jumps(&board,pos,piece,&visited,&captured,backward);
+    if options.is_empty() {
+        if !path.is_empty() {out.push((start,path.clone(),victims.clone()));}
+        return;
+    }
+    for jump in options {
+        let mut next=board;
+        next[pos]=0;
+        if !turkish {next[jump.victim]=0;}
+        let mut moved=piece;
+        let row=jump.to/8;
+        let crowned=piece.abs()==1 && ((piece>0 && row==0)||(piece<0 && row==7));
+        if crowned && promotion_continues {moved*=2;}
+        next[jump.to]=moved;
+        let mut next_visited=visited; next_visited[jump.to]=true;
+        let mut next_captured=captured; next_captured[jump.victim]=true;
+        path.push(jump.to); victims.push(jump.victim);
+        if crowned && !promotion_continues {
+            out.push((start,path.clone(),victims.clone()));
+        } else {
+            capture_search(next,jump.to,start,moved,path,victims,next_visited,next_captured,
+                backward,turkish,promotion_continues,out);
+        }
+        path.pop(); victims.pop();
+    }
+}
+
+fn legal_moves(board: &[i8;64], turn: i8, flags: i32) -> Vec<(usize,Vec<usize>,Vec<usize>)> {
+    let mandatory=flags&1!=0;
+    let backward=flags&2!=0;
+    let turkish=flags&4!=0;
+    let promotion_continues=flags&8!=0;
+    let majority=flags&16!=0;
+    let mut captures=Vec::new();
+    for pos in 0..64 {
+        let piece=board[pos];
+        if piece*turn<=0 {continue;}
+        let mut visited=[false;64]; visited[pos]=true;
+        capture_search(*board,pos,pos,piece,&mut Vec::new(),&mut Vec::new(),visited,[false;64],
+            backward,turkish,promotion_continues,&mut captures);
+    }
+    if majority && !captures.is_empty() {
+        let max=captures.iter().map(|m|m.2.len()).max().unwrap_or(0);
+        captures.retain(|m|m.2.len()==max);
+    }
+    if mandatory && !captures.is_empty() {return captures;}
+    let mut normal=Vec::new();
+    for pos in 0..64 {
+        let piece=board[pos]; if piece*turn<=0 {continue;}
+        let row=(pos/8) as i32; let col=(pos%8) as i32;
+        if piece.abs()==1 {
+            let dr=if piece>0 {-1} else {1};
+            for dc in [-1,1] {
+                let r=row+dr; let c=col+dc;
+                if inside(r,c) {let to=(r*8+c) as usize;if board[to]==0 {normal.push((pos,vec![to],vec![]));}}
+            }
+        } else {
+            for (dr,dc) in dirs() {
+                let (mut r,mut c)=(row+dr,col+dc);
+                while inside(r,c) {
+                    let to=(r*8+c) as usize;if board[to]!=0 {break;}
+                    normal.push((pos,vec![to],vec![]));r+=dr;c+=dc;
+                }
+            }
+        }
+    }
+    if !mandatory {normal.extend(captures);}
+    normal
+}
+
+fn decode_board(text: &str) -> Option<[i8;64]> {
+    if text.len()!=64 {return None;}
+    let mut board=[0_i8;64];
+    for (i,ch) in text.bytes().enumerate() {
+        board[i]=match ch {b'.'=>0,b'w'=>1,b'b'=>-1,b'W'=>2,b'B'=>-2,_=>return None};
+    }
+    Some(board)
+}
+
+fn encode_moves(board: &str, turn: i32, flags: i32) -> String {
+    if turn!=1 && turn != -1 {return String::new();}
+    let Some(decoded)=decode_board(board) else {return String::new();};
+    legal_moves(&decoded,turn as i8,flags).iter().map(|(from,path,victims)| {
+        let p=path.iter().map(|v|v.to_string()).collect::<Vec<_>>().join(",");
+        let v=victims.iter().map(|v|v.to_string()).collect::<Vec<_>>().join(",");
+        format!("{}|{}|{}",from,p,v)
+    }).collect::<Vec<_>>().join(";")
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeLegalMoves(
+    mut env: JNIEnv, _class: JClass, board: JString, turn: jint, flags: jint,
+) -> jni::sys::jstring {
+    let text: String = match env.get_string(&board) {Ok(value)=>value.into(),Err(_)=>return std::ptr::null_mut()};
+    match env.new_string(encode_moves(&text,turn,flags)) {
+        Ok(value)=>value.into_raw(),Err(_)=>std::ptr::null_mut()
+    }
+}
+
+
+#[cfg(test)]
+mod move_tests {
+    use super::{legal_moves, decode_board};
+    #[test]
+    fn initial_position_has_seven_moves_for_white() {
+        let mut board=[0_i8;64];
+        for row in 0..3 { for col in 0..8 { if (row+col)%2==1 {board[row*8+col]=-1;} } }
+        for row in 5..8 { for col in 0..8 { if (row+col)%2==1 {board[row*8+col]=1;} } }
+        assert_eq!(legal_moves(&board,1,1).len(),7);
+    }
+    #[test]
+    fn mandatory_capture_suppresses_quiet_moves() {
+        let mut board=[0_i8;64];
+        board[5*8+0]=1;
+        board[4*8+1]=-1;
+        board[2*8+3]=-1;
+        let moves=legal_moves(&board,1,1|2|4|8);
+        assert!(!moves.is_empty());
+        assert!(moves.iter().all(|m| !m.2.is_empty()));
+    }
+    #[test]
+    fn board_decoder_rejects_unknown_piece() {
+        assert!(decode_board(&"x".repeat(64)).is_none());
+    }
+}
+
+
+fn apply_move(board: &[i8;64], mv: &(usize,Vec<usize>,Vec<usize>), flags: i32) -> [i8;64] {
+    let mut next=*board;
+    let (from,path,victims)=mv;
+    let turkish=flags&4!=0;
+    let promotion_continues=flags&8!=0;
+    let mut piece=next[*from];
+    next[*from]=0;
+    for (i,to) in path.iter().enumerate() {
+        if !turkish && i<victims.len() {next[victims[i]]=0;}
+        let row=*to/8;
+        if piece.abs()==1 && promotion_continues && ((piece>0&&row==0)||(piece<0&&row==7)) {
+            piece*=2;
+        }
+        next[*to]=piece;
+        if i+1<path.len() {next[*to]=0;}
+    }
+    if turkish {for victim in victims {next[*victim]=0;}}
+    if let Some(last)=path.last() {
+        let row=*last/8;
+        if piece.abs()==1 && ((piece>0&&row==0)||(piece<0&&row==7)) {next[*last]=piece*2;}
+    }
+    next
+}
+
+fn search_score(board: &[i8;64], turn: i8, depth: i32, mut alpha: i32,
+                mut beta: i32, root: i8, flags: i32) -> i32 {
+    const MATE:i32=100_000;
+    let mut moves=legal_moves(board,turn,flags);
+    if moves.is_empty() {return if turn==root {-MATE+depth} else {MATE-depth};}
+    if depth<=0 {return evaluate(&board.iter().map(|p|match *p {1=> 'w',-1=>'b',2=>'W',-2=>'B',_=>'.'}).collect::<String>(),root as i32);}
+    moves.sort_by_key(|m| -(m.2.len() as i32));
+    if turn==root {
+        let mut value=-MATE;
+        for mv in moves {
+            let child=apply_move(board,&mv,flags);
+            value=value.max(search_score(&child,-turn,depth-1,alpha,beta,root,flags));
+            alpha=alpha.max(value);
+            if beta<=alpha {break;}
+        }
+        value
+    } else {
+        let mut value=MATE;
+        for mv in moves {
+            let child=apply_move(board,&mv,flags);
+            value=value.min(search_score(&child,-turn,depth-1,alpha,beta,root,flags));
+            beta=beta.min(value);
+            if beta<=alpha {break;}
+        }
+        value
+    }
+}
+
+fn best_move(board: &str, turn: i32, flags: i32, depth: i32) -> Option<(usize,Vec<usize>,Vec<usize>)> {
+    if turn!=1 && turn != -1 {return None;}
+    let decoded=decode_board(board)?;
+    let moves=legal_moves(&decoded,turn as i8,flags);
+    let mut best=None;
+    let mut best_score=i32::MIN;
+    for mv in moves {
+        let child=apply_move(&decoded,&mv,flags);
+        let score=search_score(&child,-(turn as i8),depth.saturating_sub(1),-100_000,100_000,turn as i8,flags);
+        if score>best_score {best_score=score;best=Some(mv);}
+    }
+    best
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeBestMove(
+    mut env: JNIEnv, _class: JClass, board: JString, turn: jint, flags: jint, depth: jint,
+) -> jni::sys::jstring {
+    let text: String = match env.get_string(&board) {Ok(value)=>value.into(),Err(_)=>return std::ptr::null_mut()};
+    let encoded=best_move(&text,turn,flags,depth).map(|(from,path,victims)| {
+        let p=path.iter().map(|v|v.to_string()).collect::<Vec<_>>().join(",");
+        let v=victims.iter().map(|v|v.to_string()).collect::<Vec<_>>().join(",");
+        format!("{}|{}|{}",from,p,v)
+    }).unwrap_or_default();
+    match env.new_string(encoded) {Ok(value)=>value.into_raw(),Err(_)=>std::ptr::null_mut()}
+}
+
+
+#[cfg(test)]
+mod search_tests {
+    use super::{best_move,decode_board,apply_move,legal_moves};
+    #[test]
+    fn alpha_beta_returns_a_legal_move() {
+        let mut cells=['.';64];
+        cells[5*8]='w'; cells[2*8+1]='b';
+        let encoded: String=cells.iter().collect();
+        let chosen=best_move(&encoded,1,1|2|4|8,2).expect("a legal move");
+        let board=decode_board(&encoded).unwrap();
+        let legal=legal_moves(&board,1,1|2|4|8);
+        assert!(legal.iter().any(|m|m.0==chosen.0 && m.1==chosen.1 && m.2==chosen.2));
+        let after=apply_move(&board,&chosen,1|2|4|8);
+        assert_ne!(after,board);
+    }
+}

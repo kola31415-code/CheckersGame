@@ -62,6 +62,13 @@ public final class GameEngine {
     public GameEngine copy() { return new GameEngine(board, turn, rules); }
 
     public ArrayList<Move> legalMoves() {
+        int flags = (rules.mandatoryCapture ? 1 : 0)
+                | (rules.menCaptureBackward ? 2 : 0)
+                | (rules.turkishStrike ? 4 : 0)
+                | (rules.promotionContinuesAsKing ? 8 : 0)
+                | (rules.majorityCapture ? 16 : 0);
+        ArrayList<Move> nativeMoves = RustCheckers.legalMoves(serialize(), turn, flags);
+        if (nativeMoves != null) return nativeMoves;
         ArrayList<Move> captures = new ArrayList<>();
         for (int r = 0; r < 8; r++) {
             for (int c = 0; c < 8; c++) {
@@ -217,18 +224,7 @@ public final class GameEngine {
     }
 
     public int evaluate(int perspective) {
-        int score = 0;
-        for (int r = 0; r < 8; r++) {
-            for (int c = 0; c < 8; c++) {
-                int piece = board[r][c];
-                if (piece == 0) continue;
-                int value = Math.abs(piece) == 2 ? 320 : 100;
-                if (Math.abs(piece) == 1) value += piece > 0 ? (6 - r) * 3 : (r - 1) * 3;
-                if (r >= 2 && r <= 5 && c >= 2 && c <= 5) value += 4;
-                score += piece > 0 ? value : -value;
-            }
-        }
-        return score * perspective;
+        return RustCheckers.evaluate(serialize(), perspective);
     }
 
     public String serialize() {

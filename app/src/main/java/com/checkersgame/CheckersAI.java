@@ -19,6 +19,15 @@ public final class CheckersAI {
         int level = clampDifficulty(difficulty);
         if (level == 1) return moves.get(RANDOM.nextInt(moves.size()));
 
+        int flags = (position.rules.mandatoryCapture ? 1 : 0)
+                | (position.rules.menCaptureBackward ? 2 : 0)
+                | (position.rules.turkishStrike ? 4 : 0)
+                | (position.rules.promotionContinuesAsKing ? 8 : 0)
+                | (position.rules.majorityCapture ? 16 : 0);
+        GameEngine.Move nativeChoice = RustCheckers.bestMove(position.serialize(), position.turn,
+                flags, searchDepthForDifficulty(level));
+        if (nativeChoice != null) return nativeChoice;
+
         sortMoves(moves);
         int depth = searchDepthForDifficulty(level);
         int rootSide = position.turn;

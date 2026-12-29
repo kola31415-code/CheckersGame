@@ -1,0 +1,84 @@
+package com.checkersgame;
+
+/** JNI boundary with a host-test fallback for local JVM unit tests. */
+public final class RustCheckers {
+    private static final boolean NATIVE_AVAILABLE;
+    static {
+        boolean loaded;
+        try { System.loadLibrary("checkers_core"); loaded = true; }
+        catch (UnsatisfiedLinkError error) { loaded = false; }
+        NATIVE_AVAILABLE = loaded;
+    }
+    private RustCheckers() { }
+    private static native int nativeEvaluate(String serializedBoard, int perspective);
+    private static native String nativeLegalMoves(String serializedBoard, int turn, int flags);
+    private static native String nativeBestMove(String serializedBoard, int turn, int flags, int depth);
+
+    public static GameEngine.Move bestMove(String board, int turn, int flags, int depth) {
+        if (!NATIVE_AVAILABLE) return null;
+        String encoded = nativeBestMove(board, turn, flags, depth);
+        if (encoded == null || encoded.isEmpty()) return null;
+        String[] fields = encoded.split("\\|", -1);
+        if (fields.length != 3) return null;
+        try {
+            int from = Integer.parseInt(fields[0]);
+            java.util.ArrayList<GameEngine.Cell> path = new java.util.ArrayList<>();
+            java.util.ArrayList<GameEngine.Cell> captured = new java.util.ArrayList<>();
+            if (!fields[1].isEmpty()) for (String value : fields[1].split(",")) {
+                int index = Integer.parseInt(value);
+                path.add(new GameEngine.Cell(index / 8, index % 8));
+            }
+            if (!fields[2].isEmpty()) for (String value : fields[2].split(",")) {
+                int index = Integer.parseInt(value);
+                captured.add(new GameEngine.Cell(index / 8, index % 8));
+            }
+            return path.isEmpty() ? null : new GameEngine.Move(from / 8, from % 8, path, captured);
+        } catch (NumberFormatException ignored) { return null; }
+    }
+
+    public static java.util.ArrayList<GameEngine.Move> legalMoves(String board, int turn, int flags) {
+        if (!NATIVE_AVAILABLE) return null;
+        String encoded = nativeLegalMoves(board, turn, flags);
+        java.util.ArrayList<GameEngine.Move> result = new java.util.ArrayList<>();
+        if (encoded == null || encoded.isEmpty()) return result;
+        for (String item : encoded.split(";")) {
+            String[] fields = item.split("\\|", -1);
+            if (fields.length != 3) continue;
+            try {
+                int from = Integer.parseInt(fields[0]);
+                java.util.ArrayList<GameEngine.Cell> path = new java.util.ArrayList<>();
+                java.util.ArrayList<GameEngine.Cell> captured = new java.util.ArrayList<>();
+                if (!fields[1].isEmpty()) for (String value : fields[1].split(",")) {
+                    int index = Integer.parseInt(value);
+                    path.add(new GameEngine.Cell(index / 8, index % 8));
+                }
+                if (!fields[2].isEmpty()) for (String value : fields[2].split(",")) {
+                    int index = Integer.parseInt(value);
+                    captured.add(new GameEngine.Cell(index / 8, index % 8));
+                }
+                if (!path.isEmpty()) result.add(new GameEngine.Move(from / 8, from % 8, path, captured));
+            } catch (NumberFormatException ignored) { }
+        }
+        return result;
+    }
+
+    public static int evaluate(String board, int perspective) {
+        if (NATIVE_AVAILABLE) return nativeEvaluate(board, perspective);
+        if (board == null || board.length() != 64 || (perspective != 1 && perspective != -1)) return 0;
+        int score = 0;
+        for (int i = 0; i < 64; i++) {
+            int row = i / 8, col = i % 8, side, value;
+            switch (board.charAt(i)) {
+                case 'w': side = 1; value = 100 + (6 - row) * 3; break;
+                case 'b': side = -1; value = 100 + (row - 1) * 3; break;
+                case 'W': side = 1; value = 320; break;
+                case 'B': side = -1; value = 320; break;
+                case '.': continue;
+                default: return 0;
+            }
+            if (row >= 2 && row <= 5 && col >= 2 && col <= 5) value += 4;
+            score += side * value;
+        }
+        return score * perspective;
+    }
+}
