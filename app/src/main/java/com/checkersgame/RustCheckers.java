@@ -32,7 +32,7 @@ public final class RustCheckers {
     public static String[] decodeSavedState(String encoded) {
         if (!NATIVE_AVAILABLE || encoded == null) return null;
         String decoded = nativeDecodeSavedState(encoded);
-        if (decoded == null || decoded.length() != 66 || decoded.charAt(64) != ':') return null;
+        if (decoded == null || (decoded.length() != 66 && decoded.length() != 67) || decoded.charAt(64) != ':') return null;
         return new String[] { decoded.substring(0, 64), decoded.substring(65) };
     }
 
