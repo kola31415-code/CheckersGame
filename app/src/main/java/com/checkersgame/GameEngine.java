@@ -254,6 +254,8 @@ public final class GameEngine {
 
     public static GameEngine fromSaved(String encoded, int nextTurn, RulesConfig rules) {
         if (encoded == null || encoded.length() != 64 || (nextTurn != 1 && nextTurn != -1)) return null;
+        Boolean nativeValid = RustCheckers.validateSavedState(encoded, nextTurn);
+        if (Boolean.FALSE.equals(nativeValid)) return null;
         int[][] b = new int[8][8];
         for (int i = 0; i < 64; i++) {
             char ch = encoded.charAt(i);
