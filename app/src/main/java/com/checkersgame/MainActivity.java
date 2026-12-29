@@ -572,7 +572,7 @@ public class MainActivity extends Activity {
         difficulty = level;
         game = new GameEngine(loadGlobalRules());
         history.clear();
-        history.add(new Snapshot(game.serialize(), game.turn, "Начало партии"));
+        appendHistorySnapshot("Начало партии");
         clearSelection();
         hintMove = null;
         hintThinking = false;
@@ -860,7 +860,9 @@ public class MainActivity extends Activity {
         int steps = vsComputer && game.turn == humanSide ? 2 : 1;
         int target = history.size() - 1 - steps;
         Snapshot snapshot = history.get(target);
-        while (history.size() > target + 1) history.remove(history.size() - 1);
+        String truncatedHistory = RustCheckers.truncateHistory(encodeHistory(), target + 1);
+        if (truncatedHistory != null) readHistory(truncatedHistory);
+        else while (history.size() > target + 1) history.remove(history.size() - 1);
         game = GameEngine.fromSaved(snapshot.board, snapshot.turn, game.rules);
         clearSelection();
         hintMove = null;
@@ -937,8 +939,7 @@ public class MainActivity extends Activity {
         game.apply(move);
         startMoveAnimation(move);
         hintMove = null;
-        history.add(new Snapshot(game.serialize(), game.turn, notation));
-        if (history.size() > 101) history.remove(0);
+        appendHistorySnapshot(notation);
         clearSelection();
         computerThinking = false;
         saveGame(true);
@@ -950,10 +951,13 @@ public class MainActivity extends Activity {
             finishGame();
             return;
         }
-        int repetitions = 0;
         String current = game.serialize();
-        for (Snapshot snapshot : history) {
-            if (snapshot.turn == game.turn && snapshot.board.equals(current)) repetitions++;
+        Integer rustRepetitions = RustCheckers.repetitionCount(encodeHistory(), current, game.turn);
+        int repetitions = rustRepetitions == null ? 0 : rustRepetitions;
+        if (rustRepetitions == null) {
+            for (Snapshot snapshot : history) {
+                if (snapshot.turn == game.turn && snapshot.board.equals(current)) repetitions++;
+            }
         }
         if (repetitions >= 3) {
             finishDraw("Одна и та же позиция повторилась три раза.");
@@ -982,8 +986,7 @@ public class MainActivity extends Activity {
                 String notation = moveNotation(move);
                 game.apply(move);
                 startMoveAnimation(move);
-                history.add(new Snapshot(game.serialize(), game.turn, notation));
-                if (history.size() > 101) history.remove(0);
+                appendHistorySnapshot(notation);
                 saveGame(true);
                 checkGameEndOrContinue();
             });
@@ -1035,7 +1038,7 @@ public class MainActivity extends Activity {
         difficulty = Math.max(1, Math.min(9, savedDifficulty));
         readHistory(preferences.getString("history", ""));
         if (history.isEmpty() || !history.get(history.size() - 1).board.equals(encoded)) {
-            history.add(new Snapshot(encoded, nextTurn, "Продолжение"));
+            appendHistorySnapshot("Продолжение");
         }
         clearSelection();
         hintMove = null;
@@ -1045,6 +1048,26 @@ public class MainActivity extends Activity {
         showGameScreen();
         refreshGameScreen();
         runComputerIfNeeded();
+    }
+
+    private String encodeHistory() {
+        StringBuilder out = new StringBuilder();
+        for (Snapshot snapshot : history) {
+            if (out.length() > 0) out.append(';');
+            out.append(snapshot.board).append(':').append(snapshot.turn)
+                    .append(':').append(snapshot.moveLabel.replace(";", ",").replace(":", ","));
+        }
+        return out.toString();
+    }
+
+    private void appendHistorySnapshot(String label) {
+        String encoded = RustCheckers.appendHistory(encodeHistory(), game.serialize(), game.turn, label);
+        if (encoded != null) {
+            readHistory(encoded);
+        } else {
+            history.add(new Snapshot(game.serialize(), game.turn, label));
+            if (history.size() > 101) history.remove(0);
+        }
     }
 
     private void readHistory(String stored) {
@@ -1072,14 +1095,8 @@ public class MainActivity extends Activity {
 
     private void saveGame(boolean active) {
         if (preferences == null || game == null) return;
-        StringBuilder savedHistory = new StringBuilder();
-        for (Snapshot snapshot : history) {
-            if (savedHistory.length() > 0) savedHistory.append(';');
-            savedHistory.append(snapshot.board).append(':').append(snapshot.turn)
-                    .append(':').append(snapshot.moveLabel.replace(";", ","));
-        }
-        String historyToStore = RustCheckers.validateHistory(savedHistory.toString());
-        if (historyToStore == null) historyToStore = savedHistory.toString();
+        String historyToStore = RustCheckers.validateHistory(encodeHistory());
+        if (historyToStore == null) historyToStore = encodeHistory();
         SharedPreferences.Editor editor = preferences.edit()
                 .putBoolean("active", active && !gameFinished)
                 .putString("board", game.serialize())
