@@ -21,6 +21,20 @@ public final class RustCheckers {
     private static native int nativeRepetitionCount(String history, String board, int turn);
     private static native String nativeEncodeSavedState(String board, int turn);
     private static native String nativeDecodeSavedState(String encoded);
+    private static native int nativeHistoryCount(String history);
+    private static native String nativeHistoryEntry(String history, int index);
+
+    /** Number of validated history entries, or null when native code is unavailable. */
+    public static Integer historyCount(String history) {
+        if (!NATIVE_AVAILABLE) return null;
+        return nativeHistoryCount(history == null ? "" : history);
+    }
+
+    /** Returns one validated history entry in board:turn:label form. */
+    public static String historyEntry(String history, int index) {
+        if (!NATIVE_AVAILABLE || index < 0) return null;
+        return nativeHistoryEntry(history == null ? "" : history, index);
+    }
 
     /** Encodes a versioned save record; null means invalid data or unavailable JNI. */
     public static String encodeSavedState(String board, int turn) {
