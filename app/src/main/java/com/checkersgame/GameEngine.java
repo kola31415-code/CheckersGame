@@ -62,6 +62,13 @@ public final class GameEngine {
     public GameEngine copy() { return new GameEngine(board, turn, rules); }
 
     public ArrayList<Move> legalMoves() {
+        int flags = (rules.mandatoryCapture ? 1 : 0)
+                | (rules.menCaptureBackward ? 2 : 0)
+                | (rules.turkishStrike ? 4 : 0)
+                | (rules.promotionContinuesAsKing ? 8 : 0)
+                | (rules.majorityCapture ? 16 : 0);
+        ArrayList<Move> nativeMoves = RustCheckers.legalMoves(serialize(), turn, flags);
+        if (nativeMoves != null) return nativeMoves;
         ArrayList<Move> captures = new ArrayList<>();
         for (int r = 0; r < 8; r++) {
             for (int c = 0; c < 8; c++) {
