@@ -55,7 +55,7 @@ fn jumps(board: &[i8; 64], pos: usize, piece: i8, visited: &[bool;64],
     let mut out=Vec::new();
     if piece.abs()==1 {
         for (dr,dc) in dirs() {
-            if !backward && dr != -piece.signum() { continue; }
+            if !backward && dr != -(piece.signum() as i32) { continue; }
             let vr=row+dr; let vc=col+dc; let tr=row+2*dr; let tc=col+2*dc;
             if !inside(vr,vc)||!inside(tr,tc) {continue;}
             let victim=(vr*8+vc) as usize; let target=(tr*8+tc) as usize;
