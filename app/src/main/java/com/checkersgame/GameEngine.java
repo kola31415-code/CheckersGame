@@ -217,7 +217,7 @@ public final class GameEngine {
     }
 
     public int evaluate(int perspective) {
-        return RustCheckers.nativeEvaluate(serialize(), perspective);
+        return RustCheckers.evaluate(serialize(), perspective);
     }
 
     public String serialize() {
