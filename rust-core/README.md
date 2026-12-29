@@ -27,3 +27,11 @@ storage provider; Rust does not access Android storage APIs directly.
 Rust also owns history append, truncation after undo, and threefold-position
 repetition counting. The UI keeps lightweight snapshot objects for rendering,
 while history serialization and these state operations cross JNI into Rust.
+
+
+Current saves are written as versioned `CKS1:<turn>:<64-cell-board>` records.
+Rust owns encoding and decoding through JNI. Android continues to persist the
+opaque versioned record in `SharedPreferences`. Existing installations remain
+compatible: when no valid versioned record is available, the app reads the
+legacy `board` and `turn` keys and writes both legacy fields alongside the
+versioned record during migration.
