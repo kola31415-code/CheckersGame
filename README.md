@@ -36,4 +36,4 @@ GitHub Actions runs the unit tests and creates a debug APK on pushes and pull re
 Older versions stored one aggregate total without recording the AI difficulty. Those totals cannot be split accurately, so the first run with this version clears the aggregate counters once. New computer-game results are stored independently for levels 1–9.
 
 ## Current scope
-The computer opponent is a lightweight local search engine, not a tournament-strength engine. Online play, clocks, sound and a full game replay screen are not included yet.
+The computer opponent is a lightweight local search engine, not a tournament-strength engine. Online play, clocks and a full game replay screen are not included yet.

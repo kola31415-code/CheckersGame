@@ -289,7 +289,7 @@ public class MainActivity extends Activity {
         content.addView(row, new LinearLayout.LayoutParams(-1, -2));
 
         View divider = new View(this);
-        divider.setBackgroundColor(0xff26372b);
+        divider.setBackgroundColor(0xff293a55);
         content.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
         return toggle;
     }
@@ -300,9 +300,9 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(8), dp(4), dp(8), dp(4));
         GradientDrawable panelBackground = new GradientDrawable();
-        panelBackground.setColor(0xff101a13);
+        panelBackground.setColor(PANEL);
         panelBackground.setCornerRadius(dp(18));
-        panelBackground.setStroke(dp(1), 0xff344b38);
+        panelBackground.setStroke(dp(1), 0xff344a6d);
         panel.setBackground(panelBackground);
 
         TextView note = label("Эти параметры применяются к новым партиям. Уже сохранённая партия продолжит играть по прежним правилам.",
@@ -493,7 +493,7 @@ public class MainActivity extends Activity {
         GradientDrawable background = new GradientDrawable();
         background.setColor(PANEL);
         background.setCornerRadius(dp(18));
-        background.setStroke(dp(1), 0xff405d43);
+        background.setStroke(dp(1), 0xff344a6d);
         card.setBackground(background);
         card.setClickable(true);
         card.setFocusable(true);
@@ -519,17 +519,17 @@ public class MainActivity extends Activity {
 
         p.setColor(0x88000000);
         canvas.drawCircle(cx, cy + dp(3), radius + dp(2), p);
-        p.setColor(white ? 0xff8d887b : 0xff101613);
+        p.setColor(white ? 0xffbdc8d8 : 0xff101722);
         canvas.drawCircle(cx, cy, radius, p);
-        p.setColor(white ? 0xfff5f0e2 : 0xff282f2b);
+        p.setColor(white ? 0xfff4f6fa : 0xff171d28);
         canvas.drawCircle(cx, cy - dp(2), radius * 0.88f, p);
 
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(Math.max(dp(1), size * 0.025f));
-        p.setColor(white ? 0xffc7b99f : 0xff65736b);
+        p.setColor(white ? 0xffb9c6d8 : 0xff536176);
         canvas.drawCircle(cx, cy - dp(2), radius * 0.68f, p);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(white ? 0x99ffffff : 0x557c8b80);
+        p.setColor(white ? 0x99ffffff : 0x66789b83);
         canvas.drawCircle(cx - radius * 0.23f, cy - radius * 0.30f, radius * 0.13f, p);
 
         ImageView image = new ImageView(this);
@@ -638,7 +638,7 @@ public class MainActivity extends Activity {
         GradientDrawable background = new GradientDrawable();
         background.setColor(PANEL);
         background.setCornerRadius(dp(12));
-        background.setStroke(dp(1), 0xff26372b);
+        background.setStroke(dp(1), 0xff293a55);
         view.setBackground(background);
         view.setPadding(dp(7), 0, dp(7), 0);
         view.setSingleLine(true);
