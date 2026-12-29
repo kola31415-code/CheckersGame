@@ -343,3 +343,75 @@ pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeApplyMove(
     }).collect::<String>();
     match env.new_string(result) { Ok(v) => v.into_raw(), Err(_) => std::ptr::null_mut() }
 }
+
+
+fn validate_saved_state(encoded: &str, turn: i32) -> bool {
+    (turn == 1 || turn == -1) && decode_board(encoded).is_some()
+}
+
+fn validate_history(stored: &str) -> String {
+    if stored.is_empty() || stored.len() > 32_768 { return String::new(); }
+    let mut valid = Vec::new();
+    for entry in stored.split(';') {
+        let mut fields = entry.splitn(3, ':');
+        let board = fields.next().unwrap_or("");
+        let turn_text = fields.next().unwrap_or("");
+        let label = fields.next().unwrap_or("");
+        let turn = match turn_text.parse::<i32>() { Ok(v) if v == 1 || v == -1 => v, _ => continue };
+        if !validate_saved_state(board, turn) { continue; }
+        let safe_label: String = label.chars()
+            .filter(|ch| !ch.is_control() && *ch != ';')
+            .take(256)
+            .collect();
+        valid.push(format!("{}:{}:{}", board, turn, safe_label));
+    }
+    if valid.len() > 101 { valid.drain(0..valid.len()-101); }
+    valid.join(";")
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeValidateSavedState(
+    mut env: JNIEnv, _class: JClass, board: JString, turn: jint,
+) -> jni::sys::jboolean {
+    let text: String = match env.get_string(&board) { Ok(value) => value.into(), Err(_) => return 0 };
+    if validate_saved_state(&text, turn) { 1 } else { 0 }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeValidateHistory(
+    mut env: JNIEnv, _class: JClass, history: JString,
+) -> jni::sys::jstring {
+    let text: String = match env.get_string(&history) { Ok(value) => value.into(), Err(_) => return std::ptr::null_mut() };
+    match env.new_string(validate_history(&text)) {
+        Ok(value) => value.into_raw(), Err(_) => std::ptr::null_mut()
+    }
+}
+
+#[cfg(test)]
+mod persistence_tests {
+    use super::{validate_saved_state, validate_history};
+
+    #[test]
+    fn validates_saved_board_and_turn() {
+        let board = ".".repeat(64);
+        assert!(validate_saved_state(&board, 1));
+        assert!(validate_saved_state(&board, -1));
+        assert!(!validate_saved_state(&board, 0));
+        assert!(!validate_saved_state("invalid", 1));
+    }
+
+    #[test]
+    fn history_discards_corrupt_entries_and_keeps_latest_limit() {
+        let board = ".".repeat(64);
+        let stored = format!("bad;{}:1:start;{}:0:bad", board, board);
+        assert_eq!(validate_history(&stored), format!("{}:1:start", board));
+    }
+
+    #[test]
+    fn history_is_bounded_to_101_entries() {
+        let board = ".".repeat(64);
+        let entry = format!("{}:1:move", board);
+        let stored = std::iter::repeat(entry).take(105).collect::<Vec<_>>().join(";");
+        assert_eq!(validate_history(&stored).split(';').count(), 101);
+    }
+}
