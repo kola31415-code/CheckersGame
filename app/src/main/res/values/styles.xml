@@ -1,10 +1,10 @@
 <resources>
     <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:colorPrimary">#191919</item>
-        <item name="android:colorPrimaryDark">#080808</item>
-        <item name="android:colorAccent">#789B83</item>
-        <item name="android:colorControlActivated">#789B83</item>
-        <item name="android:colorControlHighlight">#55789B83</item>
+        <item name="android:colorPrimary">#101512</item>
+        <item name="android:colorPrimaryDark">#030604</item>
+        <item name="android:colorAccent">#39FF14</item>
+        <item name="android:colorControlActivated">#39FF14</item>
+        <item name="android:colorControlHighlight">#5539FF14</item>
         <item name="android:colorButtonNormal">#292929</item>
         <item name="android:colorBackground">#080808</item>
         <item name="android:windowBackground">#080808</item>
@@ -16,8 +16,8 @@
     </style>
 
     <style name="AppTheme.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
-        <item name="android:colorAccent">#789B83</item>
-        <item name="android:colorControlActivated">#789B83</item>
+        <item name="android:colorAccent">#39FF14</item>
+        <item name="android:colorControlActivated">#39FF14</item>
         <item name="android:colorBackground">#191919</item>
         <item name="android:windowBackground">#191919</item>
         <item name="android:textColorPrimary">#FFFFFF</item>
