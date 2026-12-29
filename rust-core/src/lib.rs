@@ -184,3 +184,30 @@ pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeLegalMoves(
         Ok(value)=>value.into_raw(),Err(_)=>std::ptr::null_mut()
     }
 }
+
+
+#[cfg(test)]
+mod move_tests {
+    use super::{legal_moves, decode_board};
+    #[test]
+    fn initial_position_has_seven_moves_for_white() {
+        let mut board=[0_i8;64];
+        for row in 0..3 { for col in 0..8 { if (row+col)%2==1 {board[row*8+col]=-1;} } }
+        for row in 5..8 { for col in 0..8 { if (row+col)%2==1 {board[row*8+col]=1;} } }
+        assert_eq!(legal_moves(&board,1,1).len(),7);
+    }
+    #[test]
+    fn mandatory_capture_suppresses_quiet_moves() {
+        let mut board=[0_i8;64];
+        board[5*8+0]=1;
+        board[4*8+1]=-1;
+        board[2*8+3]=-1;
+        let moves=legal_moves(&board,1,1|2|4|8);
+        assert!(!moves.is_empty());
+        assert!(moves.iter().all(|m| !m.2.is_empty()));
+    }
+    #[test]
+    fn board_decoder_rejects_unknown_piece() {
+        assert!(decode_board(&"x".repeat(64)).is_none());
+    }
+}
