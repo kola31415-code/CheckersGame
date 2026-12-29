@@ -350,7 +350,7 @@ fn validate_saved_state(encoded: &str, turn: i32) -> bool {
 }
 
 fn validate_history(stored: &str) -> String {
-    if stored.is_empty() || stored.len() > 32_768 { return String::new(); }
+    if stored.is_empty() || stored.len() > 40_000 { return String::new(); }
     let mut valid = Vec::new();
     for entry in stored.split(';') {
         let mut fields = entry.splitn(3, ':');
