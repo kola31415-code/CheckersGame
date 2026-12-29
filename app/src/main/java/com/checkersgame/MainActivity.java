@@ -1086,9 +1086,27 @@ public class MainActivity extends Activity {
     private void readHistory(String stored) {
         history.clear();
         if (stored == null || stored.isEmpty()) return;
-        String rustValidated = RustCheckers.validateHistory(stored);
-        if (rustValidated != null) stored = rustValidated;
-        if (stored.isEmpty()) return;
+
+        Integer rustCount = RustCheckers.historyCount(stored);
+        if (rustCount != null) {
+            for (int index = 0; index < rustCount; index++) {
+                String entry = RustCheckers.historyEntry(stored, index);
+                if (entry == null || entry.length() < 66 || entry.charAt(64) != ':') continue;
+                try {
+                    String encodedBoard = entry.substring(0, 64);
+                    int second = entry.indexOf(':', 65);
+                    String turnText = second < 0 ? entry.substring(65) : entry.substring(65, second);
+                    String moveLabel = second < 0 ? "" : entry.substring(second + 1);
+                    int nextTurn = Integer.parseInt(turnText);
+                    if (GameEngine.fromSaved(encodedBoard, nextTurn) != null) {
+                        history.add(new Snapshot(encodedBoard, nextTurn, moveLabel));
+                    }
+                } catch (NumberFormatException ignored) { }
+            }
+            return;
+        }
+
+        // Legacy JVM fallback when the Rust library is unavailable.
         String[] entries = stored.split(";");
         for (String entry : entries) {
             int first = entry.indexOf(':');
