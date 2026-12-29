@@ -14,6 +14,8 @@ public final class RustCheckers {
     private static native String nativeLegalMoves(String serializedBoard, int turn, int flags);
     private static native String nativeBestMove(String serializedBoard, int turn, int flags, int depth);
     private static native String nativeApplyMove(String serializedBoard, int from, String path, String victims, int flags);
+    private static native boolean nativeValidateSavedState(String serializedBoard, int turn);
+    private static native String nativeValidateHistory(String history);
 
     public static GameEngine.Move bestMove(String board, int turn, int flags, int depth) {
         if (!NATIVE_AVAILABLE) return null;
@@ -77,6 +79,18 @@ public final class RustCheckers {
         }
         return nativeApplyMove(board, move.fromRow * 8 + move.fromCol,
                 path.toString(), victims.toString(), flags);
+    }
+
+    /** Returns null when JNI is unavailable, otherwise the Rust validation result. */
+    public static Boolean validateSavedState(String board, int turn) {
+        if (!NATIVE_AVAILABLE) return null;
+        return nativeValidateSavedState(board, turn);
+    }
+
+    /** Returns null when JNI is unavailable; otherwise a sanitized, bounded history string. */
+    public static String validateHistory(String history) {
+        if (!NATIVE_AVAILABLE) return null;
+        return nativeValidateHistory(history == null ? "" : history);
     }
 
     public static int evaluate(String board, int perspective) {
