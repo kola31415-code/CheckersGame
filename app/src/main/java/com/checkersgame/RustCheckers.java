@@ -16,6 +16,9 @@ public final class RustCheckers {
     private static native String nativeApplyMove(String serializedBoard, int from, String path, String victims, int flags);
     private static native boolean nativeValidateSavedState(String serializedBoard, int turn);
     private static native String nativeValidateHistory(String history);
+    private static native String nativeAppendHistory(String history, String board, int turn, String label);
+    private static native String nativeTruncateHistory(String history, int keep);
+    private static native int nativeRepetitionCount(String history, String board, int turn);
 
     public static GameEngine.Move bestMove(String board, int turn, int flags, int depth) {
         if (!NATIVE_AVAILABLE) return null;
@@ -91,6 +94,24 @@ public final class RustCheckers {
     public static String validateHistory(String history) {
         if (!NATIVE_AVAILABLE) return null;
         return nativeValidateHistory(history == null ? "" : history);
+    }
+
+    /** Appends a validated snapshot and keeps the newest 101 entries. */
+    public static String appendHistory(String history, String board, int turn, String label) {
+        if (!NATIVE_AVAILABLE) return null;
+        return nativeAppendHistory(history == null ? "" : history, board, turn, label == null ? "" : label);
+    }
+
+    /** Keeps only the newest requested number of valid snapshots. */
+    public static String truncateHistory(String history, int keep) {
+        if (!NATIVE_AVAILABLE) return null;
+        return nativeTruncateHistory(history == null ? "" : history, Math.max(0, keep));
+    }
+
+    /** Counts occurrences of a position with the same side to move. */
+    public static Integer repetitionCount(String history, String board, int turn) {
+        if (!NATIVE_AVAILABLE) return null;
+        return nativeRepetitionCount(history == null ? "" : history, board, turn);
     }
 
     public static int evaluate(String board, int perspective) {
