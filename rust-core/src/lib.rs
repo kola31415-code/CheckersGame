@@ -242,7 +242,7 @@ fn search_score(board: &[i8;64], turn: i8, depth: i32, mut alpha: i32,
     const MATE:i32=100_000;
     let mut moves=legal_moves(board,turn,flags);
     if moves.is_empty() {return if turn==root {-MATE+depth} else {MATE-depth};}
-    if depth<=0 {return evaluate(&board.iter().map(|p|match p {1=> 'w',-1=>'b',2=>'W',-2=>'B',_=>'.'}).collect::<String>(),root as i32);}
+    if depth<=0 {return evaluate(&board.iter().map(|p|match *p {1=> 'w',-1=>'b',2=>'W',-2=>'B',_=>'.'}).collect::<String>(),root as i32);}
     moves.sort_by_key(|m| -(m.2.len() as i32));
     if turn==root {
         let mut value=-MATE;
