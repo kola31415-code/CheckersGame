@@ -415,3 +415,97 @@ mod persistence_tests {
         assert_eq!(validate_history(&stored).split(';').count(), 101);
     }
 }
+
+
+fn append_history(stored: &str, board: &str, turn: i32, label: &str) -> String {
+    if !validate_saved_state(board, turn) { return validate_history(stored); }
+    let mut history = validate_history(stored);
+    let safe_label: String = label.chars()
+        .filter(|ch| !ch.is_control() && *ch != ';' && *ch != ':')
+        .take(256)
+        .collect();
+    if !history.is_empty() { history.push(';'); }
+    history.push_str(&format!("{}:{}:{}", board, turn, safe_label));
+    validate_history(&history)
+}
+
+fn truncate_history(stored: &str, keep: usize) -> String {
+    if keep == 0 { return String::new(); }
+    let valid = validate_history(stored);
+    let mut entries: Vec<&str> = valid.split(';').filter(|entry| !entry.is_empty()).collect();
+    if entries.len() > keep { entries.drain(0..entries.len()-keep); }
+    entries.join(";")
+}
+
+fn repetition_count(stored: &str, board: &str, turn: i32) -> i32 {
+    if !validate_saved_state(board, turn) { return 0; }
+    validate_history(stored).split(';').filter(|entry| {
+        let mut fields = entry.splitn(3, ':');
+        fields.next() == Some(board) && fields.next() == Some(if turn == 1 { "1" } else { "-1" })
+    }).count() as i32
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeAppendHistory(
+    mut env: JNIEnv, _class: JClass, stored: JString, board: JString, turn: jint, label: JString,
+) -> jni::sys::jstring {
+    let stored_text: String = match env.get_string(&stored) { Ok(v) => v.into(), Err(_) => return std::ptr::null_mut() };
+    let board_text: String = match env.get_string(&board) { Ok(v) => v.into(), Err(_) => return std::ptr::null_mut() };
+    let label_text: String = match env.get_string(&label) { Ok(v) => v.into(), Err(_) => return std::ptr::null_mut() };
+    match env.new_string(append_history(&stored_text, &board_text, turn, &label_text)) {
+        Ok(v) => v.into_raw(), Err(_) => std::ptr::null_mut()
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeTruncateHistory(
+    mut env: JNIEnv, _class: JClass, stored: JString, keep: jint,
+) -> jni::sys::jstring {
+    let stored_text: String = match env.get_string(&stored) { Ok(v) => v.into(), Err(_) => return std::ptr::null_mut() };
+    match env.new_string(truncate_history(&stored_text, keep.max(0) as usize)) {
+        Ok(v) => v.into_raw(), Err(_) => std::ptr::null_mut()
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeRepetitionCount(
+    mut env: JNIEnv, _class: JClass, stored: JString, board: JString, turn: jint,
+) -> jint {
+    let stored_text: String = match env.get_string(&stored) { Ok(v) => v.into(), Err(_) => return 0 };
+    let board_text: String = match env.get_string(&board) { Ok(v) => v.into(), Err(_) => return 0 };
+    repetition_count(&stored_text, &board_text, turn)
+}
+
+#[cfg(test)]
+mod history_operation_tests {
+    use super::{append_history, truncate_history, repetition_count};
+
+    #[test]
+    fn append_keeps_latest_101_entries() {
+        let board = ".".repeat(64);
+        let mut history = String::new();
+        for i in 0..105 {
+            history = append_history(&history, &board, 1, &format!("move{}", i));
+        }
+        assert_eq!(history.split(';').count(), 101);
+        assert!(history.contains("move104"));
+        assert!(!history.contains("move3:"));
+    }
+
+    #[test]
+    fn truncate_keeps_requested_tail() {
+        let board = ".".repeat(64);
+        let one = append_history("", &board, 1, "start");
+        let two = append_history(&one, &board, -1, "reply");
+        assert_eq!(truncate_history(&two, 1), format!("{}:-1:reply", board));
+    }
+
+    #[test]
+    fn repetition_count_matches_board_and_turn() {
+        let board = ".".repeat(64);
+        let history = append_history("", &board, 1, "start");
+        let history = append_history(&history, &board, -1, "other side");
+        assert_eq!(repetition_count(&history, &board, 1), 1);
+        assert_eq!(repetition_count(&history, &board, -1), 1);
+    }
+}
