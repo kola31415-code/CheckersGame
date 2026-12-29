@@ -509,3 +509,68 @@ mod history_operation_tests {
         assert_eq!(repetition_count(&history, &board, -1), 1);
     }
 }
+
+
+const SAVE_MAGIC: &str = "CKS1";
+
+fn encode_saved_state(board: &str, turn: i32) -> Option<String> {
+    if !validate_saved_state(board, turn) { return None; }
+    Some(format!("{}:{}:{}", SAVE_MAGIC, turn, board))
+}
+
+fn decode_saved_state(encoded: &str) -> Option<(String, i32)> {
+    if encoded.len() != 70 || !encoded.starts_with("CKS1:") { return None; }
+    let turn_end = encoded.find(':')?;
+    let turn_start = turn_end + 1;
+    let board_start = encoded[turn_start..].find(':')? + turn_start + 1;
+    if board_start + BOARD_CELLS != encoded.len() { return None; }
+    let turn = encoded[turn_start..board_start - 1].parse::<i32>().ok()?;
+    let board = &encoded[board_start..];
+    if !validate_saved_state(board, turn) { return None; }
+    Some((board.to_string(), turn))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeEncodeSavedState(
+    mut env: JNIEnv, _class: JClass, board: JString, turn: jint,
+) -> jni::sys::jstring {
+    let board_text: String = match env.get_string(&board) { Ok(v) => v.into(), Err(_) => return std::ptr::null_mut() };
+    match encode_saved_state(&board_text, turn) {
+        Some(value) => match env.new_string(value) { Ok(v) => v.into_raw(), Err(_) => std::ptr::null_mut() },
+        None => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeDecodeSavedState(
+    mut env: JNIEnv, _class: JClass, encoded: JString,
+) -> jni::sys::jstring {
+    let text: String = match env.get_string(&encoded) { Ok(v) => v.into(), Err(_) => return std::ptr::null_mut() };
+    match decode_saved_state(&text) {
+        Some((board, turn)) => match env.new_string(format!("{}:{}", board, turn)) {
+            Ok(v) => v.into_raw(), Err(_) => std::ptr::null_mut()
+        },
+        None => std::ptr::null_mut(),
+    }
+}
+
+#[cfg(test)]
+mod versioned_save_tests {
+    use super::{encode_saved_state, decode_saved_state};
+
+    #[test]
+    fn versioned_save_round_trips_board_and_turn() {
+        let board = ".".repeat(64);
+        let encoded = encode_saved_state(&board, -1).unwrap();
+        assert_eq!(encoded, format!("CKS1:-1:{}", board));
+        assert_eq!(decode_saved_state(&encoded), Some((board, -1)));
+    }
+
+    #[test]
+    fn versioned_save_rejects_unknown_versions_and_corruption() {
+        let board = ".".repeat(64);
+        assert!(decode_saved_state(&format!("CKS2:1:{}", board)).is_none());
+        assert!(decode_saved_state(&format!("CKS1:0:{}", board)).is_none());
+        assert!(decode_saved_state(&format!("CKS1:1:{}", "x".repeat(64))).is_none());
+    }
+}
