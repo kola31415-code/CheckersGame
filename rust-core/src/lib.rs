@@ -211,3 +211,83 @@ mod move_tests {
         assert!(decode_board(&"x".repeat(64)).is_none());
     }
 }
+
+
+fn apply_move(board: &[i8;64], mv: &(usize,Vec<usize>,Vec<usize>), flags: i32) -> [i8;64] {
+    let mut next=*board;
+    let (from,path,victims)=mv;
+    let turkish=flags&4!=0;
+    let promotion_continues=flags&8!=0;
+    let mut piece=next[*from];
+    next[*from]=0;
+    for (i,to) in path.iter().enumerate() {
+        if !turkish && i<victims.len() {next[victims[i]]=0;}
+        let row=*to/8;
+        if piece.abs()==1 && promotion_continues && ((piece>0&&row==0)||(piece<0&&row==7)) {
+            piece*=2;
+        }
+        next[*to]=piece;
+        if i+1<path.len() {next[*to]=0;}
+    }
+    if turkish {for victim in victims {next[*victim]=0;}}
+    if let Some(last)=path.last() {
+        let row=*last/8;
+        if piece.abs()==1 && ((piece>0&&row==0)||(piece<0&&row==7)) {next[*last]=piece*2;}
+    }
+    next
+}
+
+fn search_score(board: &[i8;64], turn: i8, depth: i32, mut alpha: i32,
+                mut beta: i32, root: i8, flags: i32) -> i32 {
+    const MATE:i32=100_000;
+    let mut moves=legal_moves(board,turn,flags);
+    if moves.is_empty() {return if turn==root {-MATE+depth} else {MATE-depth};}
+    if depth<=0 {return evaluate(&board.iter().map(|p|match p {1=> 'w',-1=>'b',2=>'W',-2=>'B',_=>'.'}).collect::<String>(),root as i32);}
+    moves.sort_by_key(|m| -(m.2.len() as i32));
+    if turn==root {
+        let mut value=-MATE;
+        for mv in moves {
+            let child=apply_move(board,&mv,flags);
+            value=value.max(search_score(&child,-turn,depth-1,alpha,beta,root,flags));
+            alpha=alpha.max(value);
+            if beta<=alpha {break;}
+        }
+        value
+    } else {
+        let mut value=MATE;
+        for mv in moves {
+            let child=apply_move(board,&mv,flags);
+            value=value.min(search_score(&child,-turn,depth-1,alpha,beta,root,flags));
+            beta=beta.min(value);
+            if beta<=alpha {break;}
+        }
+        value
+    }
+}
+
+fn best_move(board: &str, turn: i32, flags: i32, depth: i32) -> Option<(usize,Vec<usize>,Vec<usize>)> {
+    if turn!=1 && turn != -1 {return None;}
+    let decoded=decode_board(board)?;
+    let moves=legal_moves(&decoded,turn as i8,flags);
+    let mut best=None;
+    let mut best_score=i32::MIN;
+    for mv in moves {
+        let child=apply_move(&decoded,&mv,flags);
+        let score=search_score(&child,-(turn as i8),depth.saturating_sub(1),-100_000,100_000,turn as i8,flags);
+        if score>best_score {best_score=score;best=Some(mv);}
+    }
+    best
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeBestMove(
+    mut env: JNIEnv, _class: JClass, board: JString, turn: jint, flags: jint, depth: jint,
+) -> jni::sys::jstring {
+    let text: String = match env.get_string(&board) {Ok(value)=>value.into(),Err(_)=>return std::ptr::null_mut()};
+    let encoded=best_move(&text,turn,flags,depth).map(|(from,path,victims)| {
+        let p=path.iter().map(|v|v.to_string()).collect::<Vec<_>>().join(",");
+        let v=victims.iter().map(|v|v.to_string()).collect::<Vec<_>>().join(",");
+        format!("{}|{}|{}",from,p,v)
+    }).unwrap_or_default();
+    match env.new_string(encoded) {Ok(value)=>value.into_raw(),Err(_)=>std::ptr::null_mut()}
+}
