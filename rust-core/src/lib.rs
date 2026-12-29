@@ -519,7 +519,7 @@ fn encode_saved_state(board: &str, turn: i32) -> Option<String> {
 }
 
 fn decode_saved_state(encoded: &str) -> Option<(String, i32)> {
-    if encoded.len() != 70 || !encoded.starts_with("CKS1:") { return None; }
+    if !encoded.starts_with("CKS1:") { return None; }
     let turn_end = encoded.find(':')?;
     let turn_start = turn_end + 1;
     let board_start = encoded[turn_start..].find(':')? + turn_start + 1;
