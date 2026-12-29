@@ -217,18 +217,7 @@ public final class GameEngine {
     }
 
     public int evaluate(int perspective) {
-        int score = 0;
-        for (int r = 0; r < 8; r++) {
-            for (int c = 0; c < 8; c++) {
-                int piece = board[r][c];
-                if (piece == 0) continue;
-                int value = Math.abs(piece) == 2 ? 320 : 100;
-                if (Math.abs(piece) == 1) value += piece > 0 ? (6 - r) * 3 : (r - 1) * 3;
-                if (r >= 2 && r <= 5 && c >= 2 && c <= 5) value += 4;
-                score += piece > 0 ? value : -value;
-            }
-        }
-        return score * perspective;
+        return RustCheckers.nativeEvaluate(serialize(), perspective);
     }
 
     public String serialize() {
