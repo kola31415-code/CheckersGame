@@ -36,10 +36,10 @@ import java.util.ArrayList;
 
 public class MainActivity extends Activity {
     private static final String PREFS = "checkers_local_game";
-    private static final int BG = 0xff080808;
-    private static final int PANEL = 0xff191919;
-    private static final int ACCENT = 0xff789b83;
-    private static final int SECONDARY_GREEN = 0xff789b83;
+    private static final int BG = 0xff030604;
+    private static final int PANEL = 0xff101512;
+    private static final int ACCENT = 0xff39ff14;
+    private static final int SECONDARY_GREEN = 0xff39ff14;
     private static final int TEXT = 0xffffffff;
     private static final int MUTED = 0xffa6a6a6;
     private static boolean sessionCountersInitialized = false;
@@ -125,15 +125,20 @@ public class MainActivity extends Activity {
         button.setText(title);
         button.setTextSize(16);
         button.setAllCaps(false);
-        button.setTextColor(primary ? BG : TEXT);
+        button.setTextColor(primary ? 0xff030604 : TEXT);
         button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         button.setMinHeight(dp(54));
         button.setPadding(dp(14), dp(10), dp(14), dp(10));
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(primary ? TEXT : PANEL);
+        shape.setColor(primary ? 0xff39ff14 : PANEL);
         shape.setCornerRadius(dp(16));
         button.setBackground(shape);
         button.setOnClickListener(v -> action.run());
+        button.setOnTouchListener((v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) { v.animate().scaleX(0.985f).scaleY(0.985f).setDuration(75L).start(); }
+            else if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) { v.animate().scaleX(1f).scaleY(1f).setDuration(120L).start(); }
+            return false;
+        });
         return button;
     }
 
@@ -195,11 +200,12 @@ public class MainActivity extends Activity {
 
         GradientDrawable background = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xff252525, 0xff171717, 0xff101010, 0xff080808});
+                new int[]{0xff202820, 0xff111811, 0xff090d0a, 0xff050705});
         background.setCornerRadius(dp(28));
-        background.setStroke(dp(1), 0xff393939);
+        background.setStroke(dp(1), 0xff39ff14);
         button.setBackground(background);
-        button.setElevation(dp(5));
+        button.setElevation(dp(8));
+        button.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
 
         TextView caption = label(text, 21, TEXT, false);
         caption.setGravity(Gravity.CENTER);
@@ -711,8 +717,8 @@ public class MainActivity extends Activity {
 
         ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
         pieceAnimator = animator;
-        animator.setDuration(210L);
-        animator.setInterpolator(new LinearInterpolator());
+        animator.setDuration(move.isCapture() ? 285L : 245L);
+        animator.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
         animator.addUpdateListener(value -> {
             animationProgress = (Float) value.getAnimatedValue();
             if (boardView != null) boardView.invalidate();
@@ -739,8 +745,17 @@ public class MainActivity extends Activity {
     private void playMoveSound(boolean capture) {
         if (!soundsEnabled || moveToneGenerator == null) return;
         try {
-            moveToneGenerator.startTone(capture ? ToneGenerator.TONE_PROP_ACK : ToneGenerator.TONE_PROP_BEEP2,
-                    capture ? 85 : 55);
+            if (capture) {
+                moveToneGenerator.startTone(ToneGenerator.TONE_PROP_NACK, 105);
+                handler.postDelayed(() -> {
+                    if (soundsEnabled && moveToneGenerator != null) {
+                        try { moveToneGenerator.startTone(ToneGenerator.TONE_PROP_ACK, 70); }
+                        catch (RuntimeException ignored) { }
+                    }
+                }, 75L);
+            } else {
+                moveToneGenerator.startTone(ToneGenerator.TONE_PROP_BEEP2, 78);
+            }
         } catch (RuntimeException ignored) { }
     }
 
@@ -1097,13 +1112,13 @@ public class MainActivity extends Activity {
             if (boardTheme == 1) return 0xffead9b7;
             if (boardTheme == 2) return 0xffdce7ed;
             if (boardTheme == 3) return 0xfff1f3f6;
-            return 0xffd9e3f1;
+            return 0xfff2f2ed;
         }
         private int darkSquare() {
             if (boardTheme == 1) return 0xff916a47;
             if (boardTheme == 2) return 0xff454545;
             if (boardTheme == 3) return 0xff111722;
-            return 0xff242424;
+            return 0xff101010;
         }
         private final boolean flipped = vsComputer && humanSide == -1;
 
@@ -1133,7 +1148,7 @@ public class MainActivity extends Activity {
                     paint.setColor((dr + dc) % 2 == 0 ? lightSquare() : darkSquare());
                     canvas.drawRect(x, y, x + cell, y + cell, paint);
                     if (row == selectedRow && col == selectedCol) {
-                        paint.setColor(0x66789b83);
+                        paint.setColor(0x8839ff14);
                         canvas.drawRect(x, y, x + cell, y + cell, paint);
                     }
                     int visiblePiece = game.board[row][col];
@@ -1162,7 +1177,7 @@ public class MainActivity extends Activity {
                         GameEngine.Cell target = move.path.get(selectedStep);
                         int dr = flipped ? 7 - target.row : target.row;
                         int dc = flipped ? 7 - target.col : target.col;
-                        paint.setColor(0xff8eb39a);
+                        paint.setColor(0xff39ff14);
                         canvas.drawCircle(left + (dc + 0.5f) * cell,
                                 top + (dr + 0.5f) * cell, cell * 0.105f, paint);
                     }
@@ -1196,7 +1211,7 @@ public class MainActivity extends Activity {
             int alpha = 95 + (int) (75f * pulse);
             paint.setStyle(Paint.Style.FILL);
             paint.setColor((alpha << 24) | (SECONDARY_GREEN & 0x00ffffff));
-            paint.setShadowLayer(dp(9), 0, 0, SECONDARY_GREEN);
+            paint.setShadowLayer(dp(15), 0, 0, SECONDARY_GREEN);
             canvas.drawCircle(cx, cy, cell * (0.43f + 0.025f * pulse), paint);
             paint.clearShadowLayer();
             drawPiece(canvas, value, cx, cy, cell);
@@ -1206,14 +1221,14 @@ public class MainActivity extends Activity {
             if (value == 0) return;
             paint.setStyle(Paint.Style.FILL);
             paint.setShadowLayer(dp(2), 0, dp(2), 0x66000000);
-            paint.setColor(0xff19211d);
+            paint.setColor(0xff07120a);
             canvas.drawCircle(cx, cy, cell * 0.405f, paint);
             paint.clearShadowLayer();
             paint.setColor(value > 0 ? 0xffffffff : 0xff171717);
             canvas.drawCircle(cx, cy - cell * 0.015f, cell * 0.355f, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(1f, cell * 0.025f));
-            paint.setColor(value > 0 ? 0xffd0d0d0 : 0xff555555);
+            paint.setColor(value > 0 ? 0xfff4fff1 : 0xff39ff14);
             canvas.drawCircle(cx, cy - cell * 0.015f, cell * 0.275f, paint);
             paint.setStyle(Paint.Style.FILL);
             if (Math.abs(value) == 2) drawCrown(canvas, cx, cy, cell, value > 0);
@@ -1231,7 +1246,9 @@ public class MainActivity extends Activity {
             crown.lineTo(cx + s, cy + s * 0.55f);
             crown.close();
             paint.setColor(SECONDARY_GREEN);
+            paint.setShadowLayer(dp(7), 0, 0, SECONDARY_GREEN);
             canvas.drawPath(crown, paint);
+            paint.clearShadowLayer();
         }
 
         @Override public boolean onTouchEvent(MotionEvent event) {
