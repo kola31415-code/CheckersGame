@@ -1,10 +1,9 @@
 plugins { id 'com.android.application' }
 
 tasks.register('buildRustCore', Exec) {
-    workingDir rootProject.projectDir
+    workingDir rootProject.projectDir.toPath().resolve('rust-core').toFile()
     commandLine 'cargo', 'ndk', '-t', 'arm64-v8a', '-t', 'armeabi-v7a', '-t', 'x86_64',
-            '-o', 'app/src/main/jniLibs', 'build', '--release',
-            '--manifest-path', 'rust-core/Cargo.toml'
+            '-o', rootProject.projectDir.toPath().resolve('app/src/main/jniLibs').toString(), 'build', '--release'
 }
 
 android {
