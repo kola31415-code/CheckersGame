@@ -1101,9 +1101,9 @@ public class MainActivity extends Activity {
         }
         private int darkSquare() {
             if (boardTheme == 1) return 0xff916a47;
-            if (boardTheme == 2) return 0xff526f91;
+            if (boardTheme == 2) return 0xff454545;
             if (boardTheme == 3) return 0xff111722;
-            return 0xff29476d;
+            return 0xff242424;
         }
         private final boolean flipped = vsComputer && humanSide == -1;
 
@@ -1122,7 +1122,7 @@ public class MainActivity extends Activity {
             if (size <= 0 || game == null) return;
             float left = boardLeft(size), top = boardTop(size), cell = size / 8f;
             rect.set(left - dp(4), top - dp(4), left + size + dp(4), top + size + dp(4));
-            paint.setColor(boardTheme == 3 ? 0xff40516b : 0xff314764);
+            paint.setColor(boardTheme == 3 ? 0xff3a3a3a : 0xff303030);
             canvas.drawRoundRect(rect, dp(9), dp(9), paint);
 
             for (int dr = 0; dr < 8; dr++) {
