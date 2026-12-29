@@ -19,6 +19,22 @@ public final class RustCheckers {
     private static native String nativeAppendHistory(String history, String board, int turn, String label);
     private static native String nativeTruncateHistory(String history, int keep);
     private static native int nativeRepetitionCount(String history, String board, int turn);
+    private static native String nativeEncodeSavedState(String board, int turn);
+    private static native String nativeDecodeSavedState(String encoded);
+
+    /** Encodes a versioned save record; null means invalid data or unavailable JNI. */
+    public static String encodeSavedState(String board, int turn) {
+        if (!NATIVE_AVAILABLE || board == null) return null;
+        return nativeEncodeSavedState(board, turn);
+    }
+
+    /** Decodes a versioned save record to [board, turn], or null if invalid/unavailable. */
+    public static String[] decodeSavedState(String encoded) {
+        if (!NATIVE_AVAILABLE || encoded == null) return null;
+        String decoded = nativeDecodeSavedState(encoded);
+        if (decoded == null || decoded.length() != 66 || decoded.charAt(64) != ':') return null;
+        return new String[] { decoded.substring(0, 64), decoded.substring(65) };
+    }
 
     public static GameEngine.Move bestMove(String board, int turn, int flags, int depth) {
         if (!NATIVE_AVAILABLE) return null;
