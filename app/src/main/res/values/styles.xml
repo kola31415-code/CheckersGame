@@ -1,26 +1,26 @@
 <resources>
     <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:colorPrimary">#101A13</item>
-        <item name="android:colorPrimaryDark">#030604</item>
-        <item name="android:colorAccent">#79A879</item>
-        <item name="android:colorControlActivated">#79A879</item>
-        <item name="android:colorControlHighlight">#5579A879</item>
-        <item name="android:colorButtonNormal">#263C2B</item>
-        <item name="android:colorBackground">#030604</item>
-        <item name="android:windowBackground">#030604</item>
+        <item name="android:colorPrimary">#121C2C</item>
+        <item name="android:colorPrimaryDark">#080C14</item>
+        <item name="android:colorAccent">#367BF5</item>
+        <item name="android:colorControlActivated">#367BF5</item>
+        <item name="android:colorControlHighlight">#55367BF5</item>
+        <item name="android:colorButtonNormal">#234A86</item>
+        <item name="android:colorBackground">#080C14</item>
+        <item name="android:windowBackground">#080C14</item>
         <item name="android:textColorPrimary">#FFFFFF</item>
-        <item name="android:textColorSecondary">#B8C2B8</item>
+        <item name="android:textColorSecondary">#AAB7CA</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:alertDialogTheme">@style/AppTheme.Dialog</item>
     </style>
 
     <style name="AppTheme.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
-        <item name="android:colorAccent">#79A879</item>
-        <item name="android:colorControlActivated">#79A879</item>
-        <item name="android:colorBackground">#101A13</item>
-        <item name="android:windowBackground">#101A13</item>
+        <item name="android:colorAccent">#367BF5</item>
+        <item name="android:colorControlActivated">#367BF5</item>
+        <item name="android:colorBackground">#121C2C</item>
+        <item name="android:windowBackground">#121C2C</item>
         <item name="android:textColorPrimary">#FFFFFF</item>
-        <item name="android:textColorSecondary">#B8C2B8</item>
+        <item name="android:textColorSecondary">#AAB7CA</item>
     </style>
 </resources>

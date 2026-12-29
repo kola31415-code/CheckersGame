@@ -13,6 +13,8 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.os.Handler;
@@ -34,11 +36,12 @@ import java.util.ArrayList;
 
 public class MainActivity extends Activity {
     private static final String PREFS = "checkers_local_game";
-    private static final int BG = 0xff030604;
-    private static final int PANEL = 0xff101a13;
-    private static final int ACCENT = 0xff79a879;
+    private static final int BG = 0xff080c14;
+    private static final int PANEL = 0xff121c2c;
+    private static final int ACCENT = 0xff367bf5;
+    private static final int SECONDARY_GREEN = 0xff789b83;
     private static final int TEXT = 0xffffffff;
-    private static final int MUTED = 0xffb8c2b8;
+    private static final int MUTED = 0xffaab7ca;
     private static boolean sessionCountersInitialized = false;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -69,6 +72,8 @@ public class MainActivity extends Activity {
     private float animationProgress;
     private boolean moveAnimating;
     private long inputAllowedAt;
+    private ToneGenerator moveToneGenerator;
+    private boolean soundsEnabled = true;
 
     private static final class Snapshot {
         final String board;
@@ -83,6 +88,12 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         boardTheme = preferences.getInt("boardTheme", 0);
+        soundsEnabled = preferences.getBoolean("soundEnabled", true);
+        try {
+            moveToneGenerator = new ToneGenerator(AudioManager.STREAM_MUSIC, 35);
+        } catch (RuntimeException ignored) {
+            moveToneGenerator = null;
+        }
         migrateStatisticsToComputerOnly();
         migrateStatisticsByDifficulty();
         if (!sessionCountersInitialized) {
@@ -114,7 +125,7 @@ public class MainActivity extends Activity {
         button.setText(title);
         button.setTextSize(16);
         button.setAllCaps(false);
-        button.setTextColor(primary ? 0xff13211c : TEXT);
+        button.setTextColor(TEXT);
         button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         button.setMinHeight(dp(54));
         button.setPadding(dp(14), dp(10), dp(14), dp(10));
@@ -177,9 +188,9 @@ public class MainActivity extends Activity {
 
         GradientDrawable background = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xff526b54, 0xff263c2b, 0xff0a100b, 0xff020302});
-        background.setCornerRadius(dp(48));
-        background.setStroke(dp(2), 0xff405d43);
+                new int[]{0xff315fba, 0xff1a3765, 0xff101a2b, 0xff080c14});
+        background.setCornerRadius(dp(28));
+        background.setStroke(dp(1), 0xff315c9f);
         button.setBackground(background);
         button.setElevation(dp(5));
 
@@ -200,10 +211,18 @@ public class MainActivity extends Activity {
     }
 
     private void showSettings() {
+        String soundLabel = soundsEnabled ? "Звуки ходов: включены" : "Звуки ходов: выключены";
         new AlertDialog.Builder(this).setTitle("Настройки")
-                .setItems(new String[]{"Оформление доски", "Правила игры"}, (dialog, which) -> {
-                    if (which == 0) chooseBoardTheme();
-                    else showRules();
+                .setItems(new String[]{"Оформление доски", soundLabel, "Правила игры"}, (dialog, which) -> {
+                    if (which == 0) {
+                        chooseBoardTheme();
+                    } else if (which == 1) {
+                        soundsEnabled = !soundsEnabled;
+                        preferences.edit().putBoolean("soundEnabled", soundsEnabled).apply();
+                        Toast.makeText(this, soundsEnabled ? "Звук включён" : "Звук выключен", Toast.LENGTH_SHORT).show();
+                    } else {
+                        showRules();
+                    }
                 }).show();
     }
 
@@ -423,7 +442,7 @@ public class MainActivity extends Activity {
 
     private void chooseBoardTheme() {
         new AlertDialog.Builder(this).setTitle("Оформление доски")
-                .setSingleChoiceItems(new String[]{"Лесная", "Классическая", "Синяя"}, boardTheme,
+                .setSingleChoiceItems(new String[]{"Лесная", "Классическая", "Синяя", "Как на иконке"}, boardTheme,
                         (dialog, which) -> {
                             boardTheme = which;
                             preferences.edit().putInt("boardTheme", boardTheme).apply();
@@ -674,6 +693,7 @@ public class MainActivity extends Activity {
     private void startMoveAnimation(GameEngine.Move move) {
         if (boardView == null || game == null || move == null || move.path.isEmpty()) return;
         cancelMoveAnimation();
+        playMoveSound(move.isCapture());
         animatedFromRow = move.fromRow;
         animatedFromCol = move.fromCol;
         animatedPath = new ArrayList<>(move.path);
@@ -684,7 +704,7 @@ public class MainActivity extends Activity {
 
         ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
         pieceAnimator = animator;
-        animator.setDuration(50L);
+        animator.setDuration(210L);
         animator.setInterpolator(new LinearInterpolator());
         animator.addUpdateListener(value -> {
             animationProgress = (Float) value.getAnimatedValue();
@@ -696,17 +716,25 @@ public class MainActivity extends Activity {
                 pieceAnimator = null;
                 moveAnimating = false;
                 animatedPath = null;
-                inputAllowedAt = SystemClock.uptimeMillis() + 50L;
+                inputAllowedAt = SystemClock.uptimeMillis() + 90L;
                 refreshGameScreen();
                 handler.postDelayed(() -> {
                     if (game != null) {
                         refreshGameScreen();
                         runComputerIfNeeded();
                     }
-                }, 50L);
+                }, 90L);
             }
         });
         animator.start();
+    }
+
+    private void playMoveSound(boolean capture) {
+        if (!soundsEnabled || moveToneGenerator == null) return;
+        try {
+            moveToneGenerator.startTone(capture ? ToneGenerator.TONE_PROP_ACK : ToneGenerator.TONE_PROP_BEEP2,
+                    capture ? 85 : 55);
+        } catch (RuntimeException ignored) { }
     }
 
     private void addControl(LinearLayout row, Button button) {
@@ -1042,6 +1070,14 @@ public class MainActivity extends Activity {
         super.onPause();
     }
 
+    @Override protected void onDestroy() {
+        if (moveToneGenerator != null) {
+            moveToneGenerator.release();
+            moveToneGenerator = null;
+        }
+        super.onDestroy();
+    }
+
     @Override public void onBackPressed() {
         if (boardView != null && game != null) requestExitGame();
         else super.onBackPressed();
@@ -1051,10 +1087,16 @@ public class MainActivity extends Activity {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
         private int lightSquare() {
-            return boardTheme == 1 ? 0xffead9b7 : boardTheme == 2 ? 0xffdce7ed : 0xffe6ddc9;
+            if (boardTheme == 1) return 0xffead9b7;
+            if (boardTheme == 2) return 0xffdce7ed;
+            if (boardTheme == 3) return 0xfff1f3f6;
+            return 0xffd9e3f1;
         }
         private int darkSquare() {
-            return boardTheme == 1 ? 0xff916a47 : boardTheme == 2 ? 0xff526f91 : 0xff456b5c;
+            if (boardTheme == 1) return 0xff916a47;
+            if (boardTheme == 2) return 0xff526f91;
+            if (boardTheme == 3) return 0xff111722;
+            return 0xff29476d;
         }
         private final boolean flipped = vsComputer && humanSide == -1;
 
@@ -1073,7 +1115,7 @@ public class MainActivity extends Activity {
             if (size <= 0 || game == null) return;
             float left = boardLeft(size), top = boardTop(size), cell = size / 8f;
             rect.set(left - dp(4), top - dp(4), left + size + dp(4), top + size + dp(4));
-            paint.setColor(0xffc7b99f);
+            paint.setColor(boardTheme == 3 ? 0xff40516b : 0xff314764);
             canvas.drawRoundRect(rect, dp(9), dp(9), paint);
 
             for (int dr = 0; dr < 8; dr++) {
@@ -1084,7 +1126,7 @@ public class MainActivity extends Activity {
                     paint.setColor((dr + dc) % 2 == 0 ? lightSquare() : darkSquare());
                     canvas.drawRect(x, y, x + cell, y + cell, paint);
                     if (row == selectedRow && col == selectedCol) {
-                        paint.setColor(0x8879b88c);
+                        paint.setColor(0x66789b83);
                         canvas.drawRect(x, y, x + cell, y + cell, paint);
                     }
                     int visiblePiece = game.board[row][col];
@@ -1113,7 +1155,7 @@ public class MainActivity extends Activity {
                         GameEngine.Cell target = move.path.get(selectedStep);
                         int dr = flipped ? 7 - target.row : target.row;
                         int dc = flipped ? 7 - target.col : target.col;
-                        paint.setColor(0xffd5e8bd);
+                        paint.setColor(0xff8eb39a);
                         canvas.drawCircle(left + (dc + 0.5f) * cell,
                                 top + (dr + 0.5f) * cell, cell * 0.105f, paint);
                     }
@@ -1135,10 +1177,22 @@ public class MainActivity extends Activity {
                 float fromY = top + (displayFromRow + 0.5f) * cell;
                 float toX = left + (displayToCol + 0.5f) * cell;
                 float toY = top + (displayToRow + 0.5f) * cell;
-                drawPiece(canvas, animatedPiece,
+                drawAnimatedPiece(canvas, animatedPiece,
                         fromX + (toX - fromX) * fraction,
                         fromY + (toY - fromY) * fraction, cell);
             }
+        }
+
+        private void drawAnimatedPiece(Canvas canvas, int value, float cx, float cy, float cell) {
+            if (value == 0) return;
+            float pulse = 0.5f + 0.5f * (float) Math.sin(animationProgress * Math.PI);
+            int alpha = 95 + (int) (75f * pulse);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor((alpha << 24) | (SECONDARY_GREEN & 0x00ffffff));
+            paint.setShadowLayer(dp(9), 0, 0, SECONDARY_GREEN);
+            canvas.drawCircle(cx, cy, cell * (0.43f + 0.025f * pulse), paint);
+            paint.clearShadowLayer();
+            drawPiece(canvas, value, cx, cy, cell);
         }
 
         private void drawPiece(Canvas canvas, int value, float cx, float cy, float cell) {
@@ -1148,11 +1202,11 @@ public class MainActivity extends Activity {
             paint.setColor(0xff19211d);
             canvas.drawCircle(cx, cy, cell * 0.405f, paint);
             paint.clearShadowLayer();
-            paint.setColor(value > 0 ? 0xfff5f0e2 : 0xff242b28);
+            paint.setColor(value > 0 ? 0xfff4f6fa : 0xff171d28);
             canvas.drawCircle(cx, cy - cell * 0.015f, cell * 0.355f, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(1f, cell * 0.025f));
-            paint.setColor(value > 0 ? 0xffc5b99f : 0xff65736b);
+            paint.setColor(value > 0 ? 0xffb9c6d8 : 0xff536176);
             canvas.drawCircle(cx, cy - cell * 0.015f, cell * 0.275f, paint);
             paint.setStyle(Paint.Style.FILL);
             if (Math.abs(value) == 2) drawCrown(canvas, cx, cy, cell, value > 0);
@@ -1169,7 +1223,7 @@ public class MainActivity extends Activity {
             crown.lineTo(cx + s * 0.82f, cy - s * 0.55f);
             crown.lineTo(cx + s, cy + s * 0.55f);
             crown.close();
-            paint.setColor(white ? 0xff8a6a2c : 0xffe3bd5a);
+            paint.setColor(white ? ACCENT : SECONDARY_GREEN);
             canvas.drawPath(crown, paint);
         }
 
