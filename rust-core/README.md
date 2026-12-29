@@ -13,3 +13,6 @@ cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o app/src/main/jniLibs build --
 ```
 
 No runtime network permission or remote service is required.
+
+
+Move execution is also implemented in Rust and exposed through JNI. The Android engine validates the selected move against the current legal-move set before applying it; the Java implementation remains a fallback when the native library is unavailable.
