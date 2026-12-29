@@ -12,6 +12,29 @@ public final class RustCheckers {
     private RustCheckers() { }
     private static native int nativeEvaluate(String serializedBoard, int perspective);
     private static native String nativeLegalMoves(String serializedBoard, int turn, int flags);
+    private static native String nativeBestMove(String serializedBoard, int turn, int flags, int depth);
+
+    public static GameEngine.Move bestMove(String board, int turn, int flags, int depth) {
+        if (!NATIVE_AVAILABLE) return null;
+        String encoded = nativeBestMove(board, turn, flags, depth);
+        if (encoded == null || encoded.isEmpty()) return null;
+        String[] fields = encoded.split("\\|", -1);
+        if (fields.length != 3) return null;
+        try {
+            int from = Integer.parseInt(fields[0]);
+            java.util.ArrayList<GameEngine.Cell> path = new java.util.ArrayList<>();
+            java.util.ArrayList<GameEngine.Cell> captured = new java.util.ArrayList<>();
+            if (!fields[1].isEmpty()) for (String value : fields[1].split(",")) {
+                int index = Integer.parseInt(value);
+                path.add(new GameEngine.Cell(index / 8, index % 8));
+            }
+            if (!fields[2].isEmpty()) for (String value : fields[2].split(",")) {
+                int index = Integer.parseInt(value);
+                captured.add(new GameEngine.Cell(index / 8, index % 8));
+            }
+            return path.isEmpty() ? null : new GameEngine.Move(from / 8, from % 8, path, captured);
+        } catch (NumberFormatException ignored) { return null; }
+    }
 
     public static java.util.ArrayList<GameEngine.Move> legalMoves(String board, int turn, int flags) {
         if (!NATIVE_AVAILABLE) return null;
