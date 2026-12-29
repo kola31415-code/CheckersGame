@@ -198,6 +198,20 @@ public final class GameEngine {
     }
 
     public void apply(Move move) {
+        if (move == null || move.path.isEmpty()) throw new IllegalArgumentException("Пустой ход");
+        int flags = (rules.mandatoryCapture ? 1 : 0)
+                | (rules.menCaptureBackward ? 2 : 0)
+                | (rules.turkishStrike ? 4 : 0)
+                | (rules.promotionContinuesAsKing ? 8 : 0)
+                | (rules.majorityCapture ? 16 : 0);
+        String nativeBoard = RustCheckers.applyMove(serialize(), move, flags);
+        if (nativeBoard != null && nativeBoard.length() == 64) {
+            GameEngine updated = fromSaved(nativeBoard, -turn, rules);
+            if (updated == null) throw new IllegalStateException("Rust core вернул некорректную позицию");
+            board = updated.board;
+            turn = updated.turn;
+            return;
+        }
         int moving = board[move.fromRow][move.fromCol];
         board[move.fromRow][move.fromCol] = 0;
         for (int i = 0; i < move.path.size(); i++) {
@@ -217,9 +231,7 @@ public final class GameEngine {
         }
         Cell last = move.path.get(move.path.size() - 1);
         if (Math.abs(moving) == 1 && ((moving > 0 && last.row == 0)
-                || (moving < 0 && last.row == 7))) {
-            board[last.row][last.col] = moving * 2;
-        }
+                || (moving < 0 && last.row == 7))) board[last.row][last.col] = moving * 2;
         turn = -turn;
     }
 
