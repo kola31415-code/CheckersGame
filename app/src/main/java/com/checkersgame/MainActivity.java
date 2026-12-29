@@ -36,12 +36,12 @@ import java.util.ArrayList;
 
 public class MainActivity extends Activity {
     private static final String PREFS = "checkers_local_game";
-    private static final int BG = 0xff080c14;
-    private static final int PANEL = 0xff121c2c;
-    private static final int ACCENT = 0xff367bf5;
+    private static final int BG = 0xff080808;
+    private static final int PANEL = 0xff191919;
+    private static final int ACCENT = 0xff789b83;
     private static final int SECONDARY_GREEN = 0xff789b83;
     private static final int TEXT = 0xffffffff;
-    private static final int MUTED = 0xffaab7ca;
+    private static final int MUTED = 0xffa6a6a6;
     private static boolean sessionCountersInitialized = false;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -125,12 +125,12 @@ public class MainActivity extends Activity {
         button.setText(title);
         button.setTextSize(16);
         button.setAllCaps(false);
-        button.setTextColor(TEXT);
+        button.setTextColor(primary ? BG : TEXT);
         button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         button.setMinHeight(dp(54));
         button.setPadding(dp(14), dp(10), dp(14), dp(10));
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(primary ? ACCENT : PANEL);
+        shape.setColor(primary ? TEXT : PANEL);
         shape.setCornerRadius(dp(16));
         button.setBackground(shape);
         button.setOnClickListener(v -> action.run());
@@ -157,6 +157,13 @@ public class MainActivity extends Activity {
         root.setGravity(Gravity.CENTER_HORIZONTAL);
         root.setPadding(dp(24), dp(28), dp(24), dp(24));
         scroll.addView(root);
+
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(com.checkersgame.R.drawable.ic_launcher_art);
+        logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(176), dp(176));
+        logoParams.bottomMargin = dp(18);
+        root.addView(logo, logoParams);
 
         TextView title = label("ШАШКИ", 39, TEXT, false);
         title.setLetterSpacing(0.10f);
@@ -188,9 +195,9 @@ public class MainActivity extends Activity {
 
         GradientDrawable background = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xff315fba, 0xff1a3765, 0xff101a2b, 0xff080c14});
+                new int[]{0xff252525, 0xff171717, 0xff101010, 0xff080808});
         background.setCornerRadius(dp(28));
-        background.setStroke(dp(1), 0xff315c9f);
+        background.setStroke(dp(1), 0xff393939);
         button.setBackground(background);
         button.setElevation(dp(5));
 
@@ -289,7 +296,7 @@ public class MainActivity extends Activity {
         content.addView(row, new LinearLayout.LayoutParams(-1, -2));
 
         View divider = new View(this);
-        divider.setBackgroundColor(0xff293a55);
+        divider.setBackgroundColor(0xff333333);
         content.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
         return toggle;
     }
@@ -302,7 +309,7 @@ public class MainActivity extends Activity {
         GradientDrawable panelBackground = new GradientDrawable();
         panelBackground.setColor(PANEL);
         panelBackground.setCornerRadius(dp(18));
-        panelBackground.setStroke(dp(1), 0xff344a6d);
+        panelBackground.setStroke(dp(1), 0xff3b3b3b);
         panel.setBackground(panelBackground);
 
         TextView note = label("Эти параметры применяются к новым партиям. Уже сохранённая партия продолжит играть по прежним правилам.",
@@ -493,7 +500,7 @@ public class MainActivity extends Activity {
         GradientDrawable background = new GradientDrawable();
         background.setColor(PANEL);
         background.setCornerRadius(dp(18));
-        background.setStroke(dp(1), 0xff344a6d);
+        background.setStroke(dp(1), 0xff3b3b3b);
         card.setBackground(background);
         card.setClickable(true);
         card.setFocusable(true);
@@ -519,14 +526,14 @@ public class MainActivity extends Activity {
 
         p.setColor(0x88000000);
         canvas.drawCircle(cx, cy + dp(3), radius + dp(2), p);
-        p.setColor(white ? 0xffbdc8d8 : 0xff101722);
+        p.setColor(white ? 0xffe6e6e6 : 0xff111111);
         canvas.drawCircle(cx, cy, radius, p);
-        p.setColor(white ? 0xfff4f6fa : 0xff171d28);
+        p.setColor(white ? 0xffffffff : 0xff171717);
         canvas.drawCircle(cx, cy - dp(2), radius * 0.88f, p);
 
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(Math.max(dp(1), size * 0.025f));
-        p.setColor(white ? 0xffb9c6d8 : 0xff536176);
+        p.setColor(white ? 0xffd0d0d0 : 0xff555555);
         canvas.drawCircle(cx, cy - dp(2), radius * 0.68f, p);
         p.setStyle(Paint.Style.FILL);
         p.setColor(white ? 0x99ffffff : 0x66789b83);
@@ -638,7 +645,7 @@ public class MainActivity extends Activity {
         GradientDrawable background = new GradientDrawable();
         background.setColor(PANEL);
         background.setCornerRadius(dp(12));
-        background.setStroke(dp(1), 0xff293a55);
+        background.setStroke(dp(1), 0xff333333);
         view.setBackground(background);
         view.setPadding(dp(7), 0, dp(7), 0);
         view.setSingleLine(true);
@@ -1202,11 +1209,11 @@ public class MainActivity extends Activity {
             paint.setColor(0xff19211d);
             canvas.drawCircle(cx, cy, cell * 0.405f, paint);
             paint.clearShadowLayer();
-            paint.setColor(value > 0 ? 0xfff4f6fa : 0xff171d28);
+            paint.setColor(value > 0 ? 0xffffffff : 0xff171717);
             canvas.drawCircle(cx, cy - cell * 0.015f, cell * 0.355f, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(1f, cell * 0.025f));
-            paint.setColor(value > 0 ? 0xffb9c6d8 : 0xff536176);
+            paint.setColor(value > 0 ? 0xffd0d0d0 : 0xff555555);
             canvas.drawCircle(cx, cy - cell * 0.015f, cell * 0.275f, paint);
             paint.setStyle(Paint.Style.FILL);
             if (Math.abs(value) == 2) drawCrown(canvas, cx, cy, cell, value > 0);
@@ -1223,7 +1230,7 @@ public class MainActivity extends Activity {
             crown.lineTo(cx + s * 0.82f, cy - s * 0.55f);
             crown.lineTo(cx + s, cy + s * 0.55f);
             crown.close();
-            paint.setColor(white ? ACCENT : SECONDARY_GREEN);
+            paint.setColor(SECONDARY_GREEN);
             canvas.drawPath(crown, paint);
         }
 
