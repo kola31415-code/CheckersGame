@@ -13,6 +13,7 @@ public final class RustCheckers {
     private static native int nativeEvaluate(String serializedBoard, int perspective);
     private static native String nativeLegalMoves(String serializedBoard, int turn, int flags);
     private static native String nativeBestMove(String serializedBoard, int turn, int flags, int depth);
+    private static native String nativeApplyMove(String serializedBoard, int from, String path, String victims, int flags);
 
     public static GameEngine.Move bestMove(String board, int turn, int flags, int depth) {
         if (!NATIVE_AVAILABLE) return null;
@@ -60,6 +61,22 @@ public final class RustCheckers {
             } catch (NumberFormatException ignored) { }
         }
         return result;
+    }
+
+    public static String applyMove(String board, GameEngine.Move move, int flags) {
+        if (!NATIVE_AVAILABLE || move == null || move.path == null || move.path.isEmpty()) return null;
+        StringBuilder path = new StringBuilder();
+        for (GameEngine.Cell cell : move.path) {
+            if (path.length() > 0) path.append(',');
+            path.append(cell.row * 8 + cell.col);
+        }
+        StringBuilder victims = new StringBuilder();
+        for (GameEngine.Cell cell : move.captured) {
+            if (victims.length() > 0) victims.append(',');
+            victims.append(cell.row * 8 + cell.col);
+        }
+        return nativeApplyMove(board, move.fromRow * 8 + move.fromCol,
+                path.toString(), victims.toString(), flags);
     }
 
     public static int evaluate(String board, int perspective) {
