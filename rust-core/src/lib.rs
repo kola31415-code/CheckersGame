@@ -291,3 +291,21 @@ pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeBestMove(
     }).unwrap_or_default();
     match env.new_string(encoded) {Ok(value)=>value.into_raw(),Err(_)=>std::ptr::null_mut()}
 }
+
+
+#[cfg(test)]
+mod search_tests {
+    use super::{best_move,decode_board,apply_move,legal_moves};
+    #[test]
+    fn alpha_beta_returns_a_legal_move() {
+        let mut cells=['.';64];
+        cells[5*8]='w'; cells[2*8+1]='b';
+        let encoded: String=cells.iter().collect();
+        let chosen=best_move(&encoded,1,1|2|4|8,2).expect("a legal move");
+        let board=decode_board(&encoded).unwrap();
+        let legal=legal_moves(&board,1,1|2|4|8);
+        assert!(legal.iter().any(|m|m.0==chosen.0 && m.1==chosen.1 && m.2==chosen.2));
+        let after=apply_move(&board,&chosen,1|2|4|8);
+        assert_ne!(after,board);
+    }
+}
