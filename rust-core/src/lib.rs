@@ -360,7 +360,7 @@ fn validate_history(stored: &str) -> String {
         let turn = match turn_text.parse::<i32>() { Ok(v) if v == 1 || v == -1 => v, _ => continue };
         if !validate_saved_state(board, turn) { continue; }
         let safe_label: String = label.chars()
-            .filter(|ch| !ch.is_control() && *ch != ';')
+            .filter(|ch| !ch.is_control() && *ch != ';' && *ch != ':')
             .take(256)
             .collect();
         valid.push(format!("{}:{}:{}", board, turn, safe_label));
@@ -572,5 +572,52 @@ mod versioned_save_tests {
         assert!(decode_saved_state(&format!("CKS2:1:{}", board)).is_none());
         assert!(decode_saved_state(&format!("CKS1:0:{}", board)).is_none());
         assert!(decode_saved_state(&format!("CKS1:1:{}", "x".repeat(64))).is_none());
+    }
+}
+
+
+fn history_count(stored: &str) -> usize {
+    validate_history(stored).split(';').filter(|entry| !entry.is_empty()).count()
+}
+
+fn history_entry(stored: &str, index: usize) -> Option<String> {
+    let valid = validate_history(stored);
+    let entry = valid.split(';').filter(|entry| !entry.is_empty()).nth(index)?;
+    Some(entry.to_string())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeHistoryCount(
+    mut env: JNIEnv, _class: JClass, stored: JString,
+) -> jint {
+    let text: String = match env.get_string(&stored) { Ok(v) => v.into(), Err(_) => return 0 };
+    history_count(&text).min(i32::MAX as usize) as jint
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeHistoryEntry(
+    mut env: JNIEnv, _class: JClass, stored: JString, index: jint,
+) -> jni::sys::jstring {
+    if index < 0 { return std::ptr::null_mut(); }
+    let text: String = match env.get_string(&stored) { Ok(v) => v.into(), Err(_) => return std::ptr::null_mut() };
+    match history_entry(&text, index as usize) {
+        Some(entry) => match env.new_string(entry) { Ok(v) => v.into_raw(), Err(_) => std::ptr::null_mut() },
+        None => std::ptr::null_mut(),
+    }
+}
+
+#[cfg(test)]
+mod history_read_tests {
+    use super::{append_history, history_count, history_entry};
+
+    #[test]
+    fn reads_history_entries_by_index_in_order() {
+        let board = ".".repeat(64);
+        let first = append_history("", &board, 1, "start");
+        let stored = append_history(&first, &board, -1, "reply:with:colon");
+        assert_eq!(history_count(&stored), 2);
+        assert_eq!(history_entry(&stored, 0).unwrap(), format!("{}:1:start", board));
+        assert_eq!(history_entry(&stored, 1).unwrap(), format!("{}:-1:replywithcolon", board));
+        assert!(history_entry(&stored, 2).is_none());
     }
 }
