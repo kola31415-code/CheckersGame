@@ -35,3 +35,8 @@ opaque versioned record in `SharedPreferences`. Existing installations remain
 compatible: when no valid versioned record is available, the app reads the
 legacy `board` and `turn` keys and writes both legacy fields alongside the
 versioned record during migration.
+
+Rust also owns history validation, append/truncate operations, repetition
+counting, and indexed entry decoding. Android keeps a bounded in-memory
+snapshot list for UI and undo presentation, while persistence encoding and
+history record parsing are performed by the Rust core when JNI is available.
