@@ -1050,6 +1050,9 @@ public class MainActivity extends Activity {
     private void readHistory(String stored) {
         history.clear();
         if (stored == null || stored.isEmpty()) return;
+        String rustValidated = RustCheckers.validateHistory(stored);
+        if (rustValidated != null) stored = rustValidated;
+        if (stored.isEmpty()) return;
         String[] entries = stored.split(";");
         for (String entry : entries) {
             int first = entry.indexOf(':');
@@ -1075,6 +1078,8 @@ public class MainActivity extends Activity {
             savedHistory.append(snapshot.board).append(':').append(snapshot.turn)
                     .append(':').append(snapshot.moveLabel.replace(";", ","));
         }
+        String historyToStore = RustCheckers.validateHistory(savedHistory.toString());
+        if (historyToStore == null) historyToStore = savedHistory.toString();
         SharedPreferences.Editor editor = preferences.edit()
                 .putBoolean("active", active && !gameFinished)
                 .putString("board", game.serialize())
@@ -1082,7 +1087,7 @@ public class MainActivity extends Activity {
                 .putBoolean("vsComputer", vsComputer)
                 .putInt("humanSide", humanSide)
                 .putInt("difficulty", difficulty)
-                .putString("history", savedHistory.toString());
+                .putString("history", historyToStore);
         saveRules(editor, "gameRule_", game.rules);
         editor.apply();
     }
