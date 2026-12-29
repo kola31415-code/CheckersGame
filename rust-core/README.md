@@ -23,3 +23,7 @@ through JNI. Rust validates the 64-cell board encoding and side-to-move value,
 filters malformed history records, bounds stored history to the latest 101
 entries, and limits move labels. Android `SharedPreferences` remains the
 storage provider; Rust does not access Android storage APIs directly.
+
+Rust also owns history append, truncation after undo, and threefold-position
+repetition counting. The UI keeps lightweight snapshot objects for rendering,
+while history serialization and these state operations cross JNI into Rust.
