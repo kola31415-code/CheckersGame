@@ -727,9 +727,10 @@ fn choose_move(
     let (depth, tolerance) = difficulty_settings(level);
     let mut scored = Vec::with_capacity(moves.len());
     let mut best_score = i32::MIN;
+    let mut table = HashMap::with_capacity(16_384);
     for mv in moves {
         let child = apply_move(&board, &mv, flags);
-        let score = search_score(
+        let score = search_score_cached(
             &child,
             -(turn as i8),
             depth.saturating_sub(1),
@@ -737,6 +738,7 @@ fn choose_move(
             100_000,
             turn as i8,
             flags,
+            &mut table,
         );
         best_score = best_score.max(score);
         scored.push((mv, score));
@@ -816,5 +818,138 @@ mod difficulty_ai_tests {
         let board = ".".repeat(64);
         assert!(choose_move(&board, 0, 0, 5).is_none());
         assert!(choose_move(&board, 1, 0, 5).is_none());
+    }
+}
+
+
+use std::collections::HashMap;
+
+#[derive(Clone, Copy, Hash, PartialEq, Eq)]
+struct SearchKey {
+    board: [i8; 64],
+    turn: i8,
+    root: i8,
+    depth: i32,
+    flags: i32,
+}
+
+#[derive(Clone, Copy)]
+struct SearchEntry {
+    score: i32,
+    bound: u8,
+}
+
+const TT_EXACT: u8 = 0;
+const TT_LOWER: u8 = 1;
+const TT_UPPER: u8 = 2;
+const MAX_SEARCH_ENTRIES: usize = 50_000;
+
+fn search_score_cached(
+    board: &[i8; 64],
+    turn: i8,
+    depth: i32,
+    mut alpha: i32,
+    mut beta: i32,
+    root: i8,
+    flags: i32,
+    table: &mut HashMap<SearchKey, SearchEntry>,
+) -> i32 {
+    let key = SearchKey { board: *board, turn, root, depth, flags };
+    let original_alpha = alpha;
+    let original_beta = beta;
+
+    if let Some(entry) = table.get(&key).copied() {
+        match entry.bound {
+            TT_EXACT => return entry.score,
+            TT_LOWER => alpha = alpha.max(entry.score),
+            TT_UPPER => beta = beta.min(entry.score),
+            _ => {}
+        }
+        if alpha >= beta { return entry.score; }
+    }
+
+    const MATE: i32 = 100_000;
+    let mut moves = legal_moves(board, turn, flags);
+    let value = if moves.is_empty() {
+        if turn == root { -MATE + depth } else { MATE - depth }
+    } else if depth <= 0 {
+        let encoded = board.iter().map(|piece| match *piece {
+            1 => 'w', -1 => 'b', 2 => 'W', -2 => 'B', _ => '.'
+        }).collect::<String>();
+        evaluate(&encoded, root as i32)
+    } else {
+        moves.sort_by_key(|mv| -(mv.2.len() as i32));
+        if turn == root {
+            let mut best = -MATE;
+            for mv in moves {
+                let child = apply_move(board, &mv, flags);
+                best = best.max(search_score_cached(
+                    &child, -turn, depth - 1, alpha, beta, root, flags, table
+                ));
+                alpha = alpha.max(best);
+                if beta <= alpha { break; }
+            }
+            best
+        } else {
+            let mut best = MATE;
+            for mv in moves {
+                let child = apply_move(board, &mv, flags);
+                best = best.min(search_score_cached(
+                    &child, -turn, depth - 1, alpha, beta, root, flags, table
+                ));
+                beta = beta.min(best);
+                if beta <= alpha { break; }
+            }
+            best
+        }
+    };
+
+    let bound = if value <= original_alpha {
+        TT_UPPER
+    } else if value >= original_beta {
+        TT_LOWER
+    } else {
+        TT_EXACT
+    };
+    if table.len() < MAX_SEARCH_ENTRIES || table.contains_key(&key) {
+        table.insert(key, SearchEntry { score: value, bound });
+    }
+    value
+}
+
+#[cfg(test)]
+mod transposition_table_tests {
+    use super::{decode_board, search_score, search_score_cached, SearchKey, SearchEntry};
+    use std::collections::HashMap;
+
+    #[test]
+    fn cached_search_matches_reference_search() {
+        let mut cells = ['.'; 64];
+        cells[5 * 8] = 'w';
+        cells[2 * 8 + 1] = 'b';
+        cells[1 * 8 + 6] = 'B';
+        let encoded: String = cells.iter().collect();
+        let board = decode_board(&encoded).unwrap();
+        let flags = 1 | 2 | 4 | 8;
+        let reference = search_score(&board, 1, 3, -100_000, 100_000, 1, flags);
+        let mut table: HashMap<SearchKey, SearchEntry> = HashMap::new();
+        let cached = search_score_cached(&board, 1, 3, -100_000, 100_000, 1, flags, &mut table);
+        assert_eq!(cached, reference);
+        assert!(!table.is_empty());
+    }
+
+    #[test]
+    fn exact_cached_result_is_reused() {
+        let mut cells = ['.'; 64];
+        cells[5 * 8] = 'w';
+        cells[2 * 8 + 1] = 'b';
+        let encoded: String = cells.iter().collect();
+        let board = decode_board(&encoded).unwrap();
+        let mut table: HashMap<SearchKey, SearchEntry> = HashMap::new();
+        let first = search_score_cached(&board, 1, 2, -100_000, 100_000, 1, 1 | 2 | 4 | 8, &mut table);
+        let cached_entries = table.len();
+        let second = search_score_cached(&board, 1, 2, -100_000, 100_000, 1, 1 | 2 | 4 | 8, &mut table);
+        assert_eq!(first, second);
+        assert_eq!(table.len(), cached_entries);
     }
 }
