@@ -3,7 +3,7 @@ plugins { id 'com.android.application' }
 tasks.register('buildRustCore', Exec) {
     workingDir rootProject.projectDir.toPath().resolve('rust-core').toFile()
     commandLine 'cargo', 'ndk', '-t', 'arm64-v8a', '-t', 'armeabi-v7a', '-t', 'x86_64',
-            '-o', rootProject.projectDir.toPath().resolve('app/src/main/jniLibs').toString(), 'build', '--release'
+            '-o', rootProject.projectDir.toPath().resolve('app/src/main/jniLibs').toString(), 'build', '--release', '--offline'
 }
 
 android {
