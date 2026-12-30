@@ -350,23 +350,38 @@ fn validate_saved_state(encoded: &str, turn: i32) -> bool {
 }
 
 fn validate_history(stored: &str) -> String {
-    if stored.is_empty() || stored.len() > 40_000 { return String::new(); }
-    let mut valid = Vec::new();
-    for entry in stored.split(';') {
+    if stored.is_empty() { return String::new(); }
+
+    // Recover from oversized or partially damaged preferences instead of
+    // discarding the entire history. Only the newest 101 entries can survive.
+    let mut newest_first = Vec::new();
+    let mut output_bytes = 0usize;
+    for entry in stored.rsplit(';').take(101) {
+        // A valid entry is a 64-byte board, turn, separators and <=256 Unicode
+        // label characters. Reject pathological fragments before allocating.
+        if entry.len() > 1_200 { continue; }
         let mut fields = entry.splitn(3, ':');
         let board = fields.next().unwrap_or("");
         let turn_text = fields.next().unwrap_or("");
         let label = fields.next().unwrap_or("");
-        let turn = match turn_text.parse::<i32>() { Ok(v) if v == 1 || v == -1 => v, _ => continue };
+        let turn = match turn_text.parse::<i32>() {
+            Ok(v) if v == 1 || v == -1 => v,
+            _ => continue,
+        };
         if !validate_saved_state(board, turn) { continue; }
+
         let safe_label: String = label.chars()
             .filter(|ch| !ch.is_control() && *ch != ';' && *ch != ':')
             .take(256)
             .collect();
-        valid.push(format!("{}:{}:{}", board, turn, safe_label));
+        let normalized = format!("{}:{}:{}", board, turn, safe_label);
+        let additional_bytes = normalized.len() + usize::from(!newest_first.is_empty());
+        if output_bytes.saturating_add(additional_bytes) > 40_000 { break; }
+        output_bytes += additional_bytes;
+        newest_first.push(normalized);
     }
-    if valid.len() > 101 { valid.drain(0..valid.len()-101); }
-    valid.join(";")
+    newest_first.reverse();
+    newest_first.join(";")
 }
 
 #[no_mangle]
@@ -413,6 +428,25 @@ mod persistence_tests {
         let entry = format!("{}:1:move", board);
         let stored = std::iter::repeat(entry).take(105).collect::<Vec<_>>().join(";");
         assert_eq!(validate_history(&stored).split(';').count(), 101);
+    }
+
+    #[test]
+    fn oversized_corrupt_history_salvages_valid_recent_entries() {
+        let board = ".".repeat(64);
+        let stored = format!("{};{}:1:recovered", "x".repeat(40_001), board);
+        assert_eq!(validate_history(&stored), format!("{}:1:recovered", board));
+    }
+
+    #[test]
+    fn oversized_history_keeps_newest_valid_entries_within_byte_limit() {
+        let board = ".".repeat(64);
+        let long_label = "я".repeat(256);
+        let entry = format!("{}:1:{}", board, long_label);
+        let stored = std::iter::repeat(entry).take(101).collect::<Vec<_>>().join(";");
+        let recovered = validate_history(&stored);
+        assert!(recovered.len() <= 40_000);
+        assert!(recovered.ends_with(&format!("{}:1:{}", board, long_label)));
+        assert!(recovered.split(';').count() < 101);
     }
 }
 
