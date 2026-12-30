@@ -1,39 +1,39 @@
 # CheckersGame
 
-Offline Android app for Russian checkers. This is an independent implementation, not a copy of the referenced app's code or artwork.
+Офлайн-приложение для Android с русскими шашками. Это независимая реализация, а не копия кода или графики упомянутого приложения.
 
-## Features
-- Play against the computer or another person on one device.
-- Nine local AI difficulty levels with explicit, tested search-depth progression.
-- Choose white or black from illustrated checker-piece cards; white moves first.
-- Editable rules for new games: mandatory capture, backward capture by men, Turkish-strike blocking, promotion continuation and maximum-capture selection.
-- Each saved game keeps the rule set it started with.
-- Move hints, move history, undo and automatic local save, with an option to leave without saving.
-- Smooth 245 ms checker movement animation, brighter neon-green glow, and a distinct capture pulse with input cooldown.
-- Separate move and capture sound effects with a sharper two-part capture cue and a persistent sound setting.
-- Live remaining-piece counters for both sides in computer and local two-player games.
-- Four board palettes, including a black-and-white board matching the launcher artwork.
-- High-contrast black-and-white interface with neon-green primary controls, edge highlights and animated glow.
-- Statistics are stored separately for each of the nine computer difficulty levels. Local two-player games are excluded.
-- No ads, analytics SDKs, network permissions or online services.
+## Возможности
+- Игра против компьютера или другого человека на одном устройстве.
+- Девять уровней сложности локального ИИ с последовательным увеличением глубины поиска, покрытым тестами.
+- Выбор белых или чёрных шашек с помощью иллюстрированных карточек; первыми ходят белые.
+- Настраиваемые правила для новых партий: обязательное взятие, взятие назад простой шашкой, блокировка при турецком ударе, продолжение хода после превращения в дамку и выбор хода с максимальным количеством взятий.
+- Для каждой сохранённой партии сохраняется набор правил, с которым она была начата.
+- Подсказки ходов, история ходов, отмена хода и автоматическое локальное сохранение. Также можно выйти из партии без сохранения.
+- Плавная анимация перемещения шашек длительностью 245 мс, более яркое неоново-зелёное свечение и отдельная пульсация при взятии с короткой блокировкой ввода.
+- Раздельные звуковые эффекты для обычного хода и взятия; для взятия используется более отчётливый двухчастный сигнал. Настройка звука сохраняется.
+- Счётчики оставшихся шашек обеих сторон в режиме игры против компьютера и в локальной игре на двоих.
+- Четыре цветовые схемы доски, включая чёрно-белую, сочетающуюся с изображением приложения.
+- Контрастный чёрно-белый интерфейс с основными элементами управления неонового зелёного цвета, подсветкой краёв и анимированным свечением.
+- Статистика ведётся отдельно для каждого из девяти уровней сложности компьютера. Результаты локальных игр на двоих не учитываются.
+- Нет рекламы, SDK аналитики, разрешений на доступ к сети и онлайн-сервисов.
 
-## Build
-Open the project in Android Studio with JDK 17 and Android SDK 35. The project uses Android Gradle Plugin 8.7.3 and Gradle 8.9.
+## Сборка
+Откройте проект в Android Studio с JDK 17 и Android SDK 35. Используются Android Gradle Plugin 8.7.3 и Gradle 8.9.
 
-Run unit tests:
+Запуск модульных тестов:
 ```bash
 gradle testDebugUnitTest
 ```
 
-Build the debug APK:
+Сборка отладочного APK:
 ```bash
 gradle assembleDebug
 ```
 
-GitHub Actions runs the unit tests and creates a debug APK on pushes and pull requests. The APK is uploaded as a workflow artifact.
+GitHub Actions запускает модульные тесты и собирает отладочный APK при отправке изменений и создании pull request. APK публикуется как артефакт workflow.
 
-## Note about existing statistics
-Older versions stored one aggregate total without recording the AI difficulty. Those totals cannot be split accurately, so the first run with this version clears the aggregate counters once. New computer-game results are stored independently for levels 1–9.
+## Примечание о существующей статистике
+В старых версиях сохранялся общий итог без указания уровня сложности ИИ. Корректно распределить эти результаты по уровням невозможно, поэтому при первом запуске этой версии общие счётчики будут очищены один раз. Новые результаты игр против компьютера сохраняются отдельно для уровней 1–9.
 
-## Current scope
-The computer opponent is a lightweight local search engine, not a tournament-strength engine. Online play, clocks and a full game replay screen are not included yet.
+## Текущие ограничения
+Противник-компьютер использует облегчённый локальный алгоритм поиска и не рассчитан на уровень турнирных движков. Онлайн-игра, игровые часы и полноценный экран повтора партии пока не реализованы.
