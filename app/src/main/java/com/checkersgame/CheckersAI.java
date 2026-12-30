@@ -24,8 +24,8 @@ public final class CheckersAI {
                 | (position.rules.turkishStrike ? 4 : 0)
                 | (position.rules.promotionContinuesAsKing ? 8 : 0)
                 | (position.rules.majorityCapture ? 16 : 0);
-        GameEngine.Move nativeChoice = RustCheckers.bestMove(position.serialize(), position.turn,
-                flags, searchDepthForDifficulty(level));
+        GameEngine.Move nativeChoice = RustCheckers.chooseMove(position.serialize(), position.turn,
+                flags, level);
         if (nativeChoice != null) return nativeChoice;
 
         sortMoves(moves);
