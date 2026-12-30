@@ -426,6 +426,13 @@ fn append_history(stored: &str, board: &str, turn: i32, label: &str) -> String {
         .collect();
     if !history.is_empty() { history.push(';'); }
     history.push_str(&format!("{}:{}:{}", board, turn, safe_label));
+    // Keep the newest entries when UTF-8 labels make the byte limit exceed 40 KB.
+    while history.len() > 40_000 {
+        match history.find(';') {
+            Some(separator) => { history.drain(..=separator); }
+            None => return String::new(),
+        }
+    }
     validate_history(&history)
 }
 
@@ -648,5 +655,24 @@ mod save_boundary_tests {
             let encoded = encode_saved_state(&board, turn).unwrap();
             assert_eq!(decode_saved_state(&encoded), Some((board.clone(), turn)));
         }
+    }
+}
+
+#[cfg(test)]
+mod history_utf8_limit_tests {
+    use super::{append_history, validate_history};
+
+    #[test]
+    fn long_unicode_labels_keep_latest_history() {
+        let board = ".".repeat(64);
+        let label = "界".repeat(256);
+        let mut history = String::new();
+        for _ in 0..100 {
+            history = append_history(&history, &board, 1, &label);
+            assert!(!history.is_empty());
+            assert!(history.len() <= 40_000);
+            assert_eq!(validate_history(&history), history);
+        }
+        assert!(history.ends_with(&label));
     }
 }
