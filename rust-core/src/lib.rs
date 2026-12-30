@@ -621,3 +621,32 @@ mod history_read_tests {
         assert!(history_entry(&stored, 2).is_none());
     }
 }
+
+#[cfg(test)]
+mod save_boundary_tests {
+    use super::{encode_saved_state, decode_saved_state};
+
+    #[test]
+    fn rejects_malformed_save_records() {
+        let board = ".".repeat(64);
+        for record in [
+            String::new(),
+            format!("CKS1:1:{}", ".".repeat(63)),
+            format!("CKS1:1:{}", ".".repeat(65)),
+            format!("CKS1:2:{board}"),
+            format!("CKS1:not-a-turn:{board}"),
+            format!("CKS1:1:{board}:extra"),
+        ] {
+            assert!(decode_saved_state(&record).is_none(), "{record}");
+        }
+    }
+
+    #[test]
+    fn round_trips_both_turns() {
+        let board = ".".repeat(64);
+        for turn in [-1, 1] {
+            let encoded = encode_saved_state(&board, turn).unwrap();
+            assert_eq!(decode_saved_state(&encoded), Some((board.clone(), turn)));
+        }
+    }
+}
