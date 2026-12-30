@@ -676,3 +676,144 @@ mod history_utf8_limit_tests {
         assert!(history.ends_with(&label));
     }
 }
+
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+static MOVE_PICK_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+fn random_index(length: usize) -> usize {
+    if length <= 1 { return 0; }
+    let clock = SystemTime::now().duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos() as u64).unwrap_or(0);
+    let mut value = clock ^ MOVE_PICK_COUNTER.fetch_add(0x9E37_79B9_7F4A_7C15, Ordering::Relaxed);
+    value ^= value << 13;
+    value ^= value >> 7;
+    value ^= value << 17;
+    (value as usize) % length
+}
+
+fn difficulty_settings(difficulty: i32) -> (i32, i32) {
+    let level = difficulty.clamp(1, 9);
+    let depth = match level {
+        1 => 0,
+        2 => 1,
+        3 | 4 => 2,
+        5 | 6 => 3,
+        7 | 8 => 4,
+        _ => 5,
+    };
+    (depth, (9 - level) * 22)
+}
+
+fn choose_move(
+    board_text: &str,
+    turn: i32,
+    flags: i32,
+    difficulty: i32,
+) -> Option<(usize, Vec<usize>, Vec<usize>)> {
+    if turn != 1 && turn != -1 { return None; }
+    let board = decode_board(board_text)?;
+    let moves = legal_moves(&board, turn as i8, flags);
+    if moves.is_empty() { return None; }
+
+    let level = difficulty.clamp(1, 9);
+    if level == 1 {
+        return moves.into_iter().nth(random_index(moves.len()));
+    }
+
+    let (depth, tolerance) = difficulty_settings(level);
+    let mut scored = Vec::with_capacity(moves.len());
+    let mut best_score = i32::MIN;
+    for mv in moves {
+        let child = apply_move(&board, &mv, flags);
+        let score = search_score(
+            &child,
+            -(turn as i8),
+            depth.saturating_sub(1),
+            -100_000,
+            100_000,
+            turn as i8,
+            flags,
+        );
+        best_score = best_score.max(score);
+        scored.push((mv, score));
+    }
+
+    let threshold = best_score.saturating_sub(tolerance);
+    let candidates: Vec<_> = scored.into_iter()
+        .filter(|(_, score)| *score >= threshold)
+        .map(|(mv, _)| mv)
+        .collect();
+    let selected = random_index(candidates.len());
+    candidates.into_iter().nth(selected)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeChooseMove(
+    mut env: JNIEnv,
+    _class: JClass,
+    board: JString,
+    turn: jint,
+    flags: jint,
+    difficulty: jint,
+) -> jni::sys::jstring {
+    let text: String = match env.get_string(&board) {
+        Ok(value) => value.into(),
+        Err(_) => return std::ptr::null_mut(),
+    };
+    let encoded = choose_move(&text, turn, flags, difficulty)
+        .map(|(from, path, victims)| {
+            let path = path.iter().map(|value| value.to_string()).collect::<Vec<_>>().join(",");
+            let victims = victims.iter().map(|value| value.to_string()).collect::<Vec<_>>().join(",");
+            format!("{}|{}|{}", from, path, victims)
+        })
+        .unwrap_or_default();
+    match env.new_string(encoded) {
+        Ok(value) => value.into_raw(),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+#[cfg(test)]
+mod difficulty_ai_tests {
+    use super::{choose_move, decode_board, difficulty_settings, legal_moves};
+
+    #[test]
+    fn all_difficulty_levels_keep_their_configured_depth_and_tolerance() {
+        assert_eq!(difficulty_settings(1), (0, 176));
+        assert_eq!(difficulty_settings(2), (1, 154));
+        assert_eq!(difficulty_settings(3), (2, 132));
+        assert_eq!(difficulty_settings(5), (3, 88));
+        assert_eq!(difficulty_settings(7), (4, 44));
+        assert_eq!(difficulty_settings(9), (5, 0));
+        assert_eq!(difficulty_settings(99), difficulty_settings(9));
+        assert_eq!(difficulty_settings(-1), difficulty_settings(1));
+    }
+
+    #[test]
+    fn chooser_returns_only_legal_moves_at_low_and_high_difficulty() {
+        let mut cells = ['.'; 64];
+        cells[5 * 8] = 'w';
+        cells[2 * 8 + 1] = 'b';
+        let encoded: String = cells.iter().collect();
+        let board = decode_board(&encoded).unwrap();
+        let legal = legal_moves(&board, 1, 1 | 2 | 4 | 8);
+
+        for level in [1, 2, 5, 9] {
+            let chosen = choose_move(&encoded, 1, 1 | 2 | 4 | 8, level)
+                .expect("position has a legal move");
+            assert!(legal.iter().any(|candidate| {
+                candidate.0 == chosen.0 && candidate.1 == chosen.1 && candidate.2 == chosen.2
+            }));
+        }
+    }
+
+    #[test]
+    fn chooser_rejects_invalid_turn_and_terminal_position() {
+        let board = ".".repeat(64);
+        assert!(choose_move(&board, 0, 0, 5).is_none());
+        assert!(choose_move(&board, 1, 0, 5).is_none());
+    }
+}
