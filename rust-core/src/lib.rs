@@ -720,7 +720,8 @@ fn choose_move(
 
     let level = difficulty.clamp(1, 9);
     if level == 1 {
-        return moves.into_iter().nth(random_index(moves.len()));
+        let selected = random_index(moves.len());
+        return moves.into_iter().nth(selected);
     }
 
     let (depth, tolerance) = difficulty_settings(level);
