@@ -13,6 +13,7 @@ public final class RustCheckers {
     private static native int nativeEvaluate(String serializedBoard, int perspective);
     private static native String nativeLegalMoves(String serializedBoard, int turn, int flags);
     private static native String nativeBestMove(String serializedBoard, int turn, int flags, int depth);
+    private static native String nativeChooseMove(String serializedBoard, int turn, int flags, int difficulty);
     private static native String nativeApplyMove(String serializedBoard, int from, String path, String victims, int flags);
     private static native boolean nativeValidateSavedState(String serializedBoard, int turn);
     private static native String nativeValidateHistory(String history);
@@ -52,7 +53,16 @@ public final class RustCheckers {
 
     public static GameEngine.Move bestMove(String board, int turn, int flags, int depth) {
         if (!NATIVE_AVAILABLE) return null;
-        String encoded = nativeBestMove(board, turn, flags, depth);
+        return decodeMove(nativeBestMove(board, turn, flags, depth));
+    }
+
+    /** Rust applies the full nine-level difficulty policy, including controlled mistakes. */
+    public static GameEngine.Move chooseMove(String board, int turn, int flags, int difficulty) {
+        if (!NATIVE_AVAILABLE) return null;
+        return decodeMove(nativeChooseMove(board, turn, flags, difficulty));
+    }
+
+    private static GameEngine.Move decodeMove(String encoded) {
         if (encoded == null || encoded.isEmpty()) return null;
         String[] fields = encoded.split("\\|", -1);
         if (fields.length != 3) return null;
@@ -62,14 +72,19 @@ public final class RustCheckers {
             java.util.ArrayList<GameEngine.Cell> captured = new java.util.ArrayList<>();
             if (!fields[1].isEmpty()) for (String value : fields[1].split(",")) {
                 int index = Integer.parseInt(value);
+                if (index < 0 || index >= 64) return null;
                 path.add(new GameEngine.Cell(index / 8, index % 8));
             }
             if (!fields[2].isEmpty()) for (String value : fields[2].split(",")) {
                 int index = Integer.parseInt(value);
+                if (index < 0 || index >= 64) return null;
                 captured.add(new GameEngine.Cell(index / 8, index % 8));
             }
-            return path.isEmpty() ? null : new GameEngine.Move(from / 8, from % 8, path, captured);
-        } catch (NumberFormatException ignored) { return null; }
+            if (from < 0 || from >= 64 || path.isEmpty()) return null;
+            return new GameEngine.Move(from / 8, from % 8, path, captured);
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     public static java.util.ArrayList<GameEngine.Move> legalMoves(String board, int turn, int flags) {
