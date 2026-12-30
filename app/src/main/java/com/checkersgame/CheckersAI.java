@@ -13,9 +13,6 @@ public final class CheckersAI {
     private CheckersAI() { }
 
     public static GameEngine.Move chooseMove(GameEngine position, int difficulty) {
-        ArrayList<GameEngine.Move> moves = position.legalMoves();
-        if (moves.isEmpty()) return null;
-
         int level = clampDifficulty(difficulty);
         int flags = (position.rules.mandatoryCapture ? 1 : 0)
                 | (position.rules.menCaptureBackward ? 2 : 0)
@@ -25,6 +22,9 @@ public final class CheckersAI {
         GameEngine.Move nativeChoice = RustCheckers.chooseMove(position.serialize(), position.turn,
                 flags, level);
         if (nativeChoice != null) return nativeChoice;
+
+        ArrayList<GameEngine.Move> moves = position.legalMoves();
+        if (moves.isEmpty()) return null;
         if (level == 1) return moves.get(RANDOM.nextInt(moves.size()));
 
         sortMoves(moves);
