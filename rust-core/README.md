@@ -40,3 +40,6 @@ Rust also owns history validation, append/truncate operations, repetition
 counting, and indexed entry decoding. Android keeps a bounded in-memory
 snapshot list for UI and undo presentation, while persistence encoding and
 history record parsing are performed by the Rust core when JNI is available.
+
+
+The native AI also selects moves for all nine difficulty levels. Search depth and the allowed evaluation margin are applied in Rust, and Java uses its local search only when JNI is unavailable.
