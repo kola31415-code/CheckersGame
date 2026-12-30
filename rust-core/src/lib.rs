@@ -552,22 +552,41 @@ mod history_operation_tests {
 }
 
 
-const SAVE_MAGIC: &str = "CKS1";
+const SAVE_MAGIC: &str = "CKS2";
+
+fn saved_state_checksum(board: &str, turn: i32) -> u64 {
+    // FNV-1a is a compact corruption detector, not an authentication mechanism.
+    let mut hash = 0xcbf29ce484222325_u64;
+    for byte in format!("{}:{}", turn, board).bytes() {
+        hash ^= byte as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
+}
 
 fn encode_saved_state(board: &str, turn: i32) -> Option<String> {
     if !validate_saved_state(board, turn) { return None; }
-    Some(format!("{}:{}:{}", SAVE_MAGIC, turn, board))
+    Some(format!("{}:{}:{}:{:016x}", SAVE_MAGIC, turn, board, saved_state_checksum(board, turn)))
 }
 
 fn decode_saved_state(encoded: &str) -> Option<(String, i32)> {
-    if !encoded.starts_with("CKS1:") { return None; }
-    let turn_end = encoded.find(':')?;
-    let turn_start = turn_end + 1;
-    let board_start = encoded[turn_start..].find(':')? + turn_start + 1;
-    if board_start + BOARD_CELLS != encoded.len() { return None; }
-    let turn = encoded[turn_start..board_start - 1].parse::<i32>().ok()?;
-    let board = &encoded[board_start..];
+    if let Some(legacy) = encoded.strip_prefix("CKS1:") {
+        let (turn_text, board) = legacy.split_once(':')?;
+        if board.len() != BOARD_CELLS { return None; }
+        let turn = turn_text.parse::<i32>().ok()?;
+        if !validate_saved_state(board, turn) { return None; }
+        return Some((board.to_string(), turn));
+    }
+
+    let mut fields = encoded.splitn(4, ':');
+    if fields.next()? != SAVE_MAGIC { return None; }
+    let turn = fields.next()?.parse::<i32>().ok()?;
+    let board = fields.next()?;
+    let checksum_text = fields.next()?;
+    if board.len() != BOARD_CELLS || checksum_text.len() != 16 { return None; }
     if !validate_saved_state(board, turn) { return None; }
+    let checksum = u64::from_str_radix(checksum_text, 16).ok()?;
+    if checksum != saved_state_checksum(board, turn) { return None; }
     Some((board.to_string(), turn))
 }
 
@@ -600,19 +619,28 @@ mod versioned_save_tests {
     use super::{encode_saved_state, decode_saved_state};
 
     #[test]
-    fn versioned_save_round_trips_board_and_turn() {
+    fn versioned_save_round_trips_board_and_turn_with_checksum() {
         let board = ".".repeat(64);
         let encoded = encode_saved_state(&board, -1).unwrap();
-        assert_eq!(encoded, format!("CKS1:-1:{}", board));
+        assert!(encoded.starts_with(&format!("CKS2:-1:{}:", board)));
         assert_eq!(decode_saved_state(&encoded), Some((board, -1)));
+    }
+
+    #[test]
+    fn legacy_cks1_save_remains_readable() {
+        let board = ".".repeat(64);
+        assert_eq!(decode_saved_state(&format!("CKS1:1:{}", board)), Some((board, 1)));
     }
 
     #[test]
     fn versioned_save_rejects_unknown_versions_and_corruption() {
         let board = ".".repeat(64);
-        assert!(decode_saved_state(&format!("CKS2:1:{}", board)).is_none());
+        assert!(decode_saved_state(&format!("CKS3:1:{}:0000000000000000", board)).is_none());
         assert!(decode_saved_state(&format!("CKS1:0:{}", board)).is_none());
         assert!(decode_saved_state(&format!("CKS1:1:{}", "x".repeat(64))).is_none());
+        let encoded = encode_saved_state(&board, 1).unwrap();
+        let corrupted = encoded.replacen(&board, &format!("{}x", &board[..63]), 1);
+        assert!(decode_saved_state(&corrupted).is_none());
     }
 }
 
