@@ -12,7 +12,8 @@ public final class RustCheckers {
     private RustCheckers() { }
     private static native int nativeEvaluate(String serializedBoard, int perspective);
     private static native String nativeLegalMoves(String serializedBoard, int turn, int flags);
-    private static native String nativeBestMove(String serializedBoard, int turn, int flags, int depth);\n    private static native String nativeApplyMove(String serializedBoard, int from, String path, String victims, int flags);
+    private static native String nativeBestMove(String serializedBoard, int turn, int flags, int depth);
+    private static native String nativeApplyMove(String serializedBoard, int from, String path, String victims, int flags);
 
     public static GameEngine.Move bestMove(String board, int turn, int flags, int depth) {
         if (!NATIVE_AVAILABLE) return null;
