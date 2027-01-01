@@ -9,3 +9,12 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 jni = "0.21"
+
+# Size-oriented release build. The exported JNI entry points remain available;
+# debug/symbol tables and unused code are removed by the linker.
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
