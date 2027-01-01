@@ -19,7 +19,8 @@ android {
 
     buildTypes {
         debug {
-            // Keep the debug signing/install path, but shrink code and resources.
+            // Keep the standard install/signing path, but disable debugging so R8 can optimize.
+            debuggable false
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
