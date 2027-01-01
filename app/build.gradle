@@ -1,5 +1,12 @@
 plugins { id 'com.android.application' }
 
+tasks.register('buildRustCore', Exec) {
+    workingDir file('../rust-core')
+    commandLine 'cargo', 'ndk', '-t', 'arm64-v8a',
+            '-o', file('src/main/jniLibs').absolutePath,
+            'build', '--release', '--offline'
+}
+
 android {
     namespace 'com.checkersgame'
     compileSdk 35
@@ -11,7 +18,7 @@ android {
         versionCode 5
         versionName '1.4'
 
-        // The compact phone build uses the 64-bit ARM library only.
+        // Package the native engine for 64-bit ARM phones only.
         ndk {
             abiFilters 'arm64-v8a'
         }
@@ -19,7 +26,7 @@ android {
 
     buildTypes {
         debug {
-            // Keep the standard install/signing path, but disable debugging so R8 can optimize.
+            // Keep the normal debug signing/install path while allowing R8 to optimize.
             debuggable false
             minifyEnabled true
             shrinkResources true
@@ -31,6 +38,10 @@ android {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
     }
+}
+
+tasks.named('preBuild').configure {
+    dependsOn tasks.named('buildRustCore')
 }
 
 dependencies {
