@@ -34,7 +34,21 @@ jobs:
           yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses || true
 
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+
+      - name: Set up Rust and Android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Fetch Rust dependencies
+        run: cargo fetch --manifest-path rust-core/Cargo.toml
+
+      - name: Run Rust tests
+        run: cargo test --offline --manifest-path rust-core/Cargo.toml
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
