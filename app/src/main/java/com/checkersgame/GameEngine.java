@@ -61,7 +61,15 @@ public final class GameEngine {
 
     public GameEngine copy() { return new GameEngine(board, turn, rules); }
 
+    private int nativeFlags() {
+        return (rules.mandatoryCapture ? 1 : 0) | (rules.menCaptureBackward ? 2 : 0)
+                | (rules.turkishStrike ? 4 : 0) | (rules.promotionContinuesAsKing ? 8 : 0)
+                | (rules.majorityCapture ? 16 : 0);
+    }
+
     public ArrayList<Move> legalMoves() {
+        ArrayList<Move> nativeMoves = RustCheckers.legalMoves(serialize(), turn, nativeFlags());
+        if (nativeMoves != null) return nativeMoves;
         ArrayList<Move> captures = new ArrayList<>();
         for (int r = 0; r < 8; r++) {
             for (int c = 0; c < 8; c++) {
@@ -191,6 +199,11 @@ public final class GameEngine {
     }
 
     public void apply(Move move) {
+        String nativeBoard = RustCheckers.applyMove(serialize(), move, nativeFlags());
+        if (nativeBoard != null) {
+            GameEngine result = fromSaved(nativeBoard, -turn, rules);
+            if (result != null) { board = result.board; turn = result.turn; return; }
+        }
         int moving = board[move.fromRow][move.fromCol];
         board[move.fromRow][move.fromCol] = 0;
         for (int i = 0; i < move.path.size(); i++) {
@@ -217,6 +230,10 @@ public final class GameEngine {
     }
 
     public int evaluate(int perspective) {
+        return RustCheckers.evaluate(serialize(), perspective);
+    }
+
+    private int evaluateJava(int perspective) {
         int score = 0;
         for (int r = 0; r < 8; r++) {
             for (int c = 0; c < 8; c++) {
