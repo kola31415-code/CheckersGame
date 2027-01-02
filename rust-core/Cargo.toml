@@ -8,7 +8,7 @@ name = "checkers_core"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-jni = "0.21"
+jni-sys = "0.4.1"
 
 # Size-oriented release build. The exported JNI entry points remain available;
 # debug/symbol tables and unused code are removed by the linker.
