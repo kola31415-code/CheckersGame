@@ -1,6 +1,44 @@
-use jni::objects::{JClass, JString};
-use jni::sys::jint;
-use jni::JNIEnv;
+use jni_sys::{jclass, jint, jstring, JNIEnv};
+use std::ffi::{CStr, CString};
+
+/// Read the board strings through the raw JNI table. The board protocol is ASCII,
+/// so modified UTF-8 and UTF-8 are identical for valid inputs.
+unsafe fn java_string_to_rust(env: *mut JNIEnv, value: jstring) -> Option<String> {
+    if env.is_null() || value.is_null() {
+        return None;
+    }
+    let interface = unsafe { *env };
+    if interface.is_null() {
+        return None;
+    }
+    let functions = unsafe { &(*interface).v1_1 };
+    let chars = unsafe { (functions.GetStringUTFChars)(env, value, std::ptr::null_mut()) };
+    if chars.is_null() {
+        return None;
+    }
+    let result = unsafe { CStr::from_ptr(chars) }
+        .to_str()
+        .ok()
+        .map(str::to_owned);
+    unsafe { (functions.ReleaseStringUTFChars)(env, value, chars) };
+    result
+}
+
+/// All Rust-to-Java strings returned by this engine use the ASCII board protocol.
+unsafe fn rust_string_to_java(env: *mut JNIEnv, value: &str) -> jstring {
+    if env.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(encoded) = CString::new(value) else {
+        return std::ptr::null_mut();
+    };
+    let interface = unsafe { *env };
+    if interface.is_null() {
+        return std::ptr::null_mut();
+    }
+    let functions = unsafe { &(*interface).v1_1 };
+    unsafe { (functions.NewStringUTF)(env, encoded.as_ptr()) }
+}
 
 const BOARD_CELLS: usize = 64;
 
@@ -25,9 +63,11 @@ fn evaluate(board: &str, perspective: i32) -> i32 {
 
 #[no_mangle]
 pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeEvaluate(
-    mut env: JNIEnv, _class: JClass, board: JString, perspective: jint,
+    env: *mut JNIEnv, _class: jclass, board: jstring, perspective: jint,
 ) -> jint {
-    let text: String = match env.get_string(&board) { Ok(value) => value.into(), Err(_) => return 0 };
+    let Some(text) = (unsafe { java_string_to_rust(env, board) }) else {
+        return 0;
+    };
     evaluate(&text, perspective)
 }
 
@@ -177,12 +217,13 @@ fn encode_moves(board: &str, turn: i32, flags: i32) -> String {
 
 #[no_mangle]
 pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeLegalMoves(
-    mut env: JNIEnv, _class: JClass, board: JString, turn: jint, flags: jint,
-) -> jni::sys::jstring {
-    let text: String = match env.get_string(&board) {Ok(value)=>value.into(),Err(_)=>return std::ptr::null_mut()};
-    match env.new_string(encode_moves(&text,turn,flags)) {
-        Ok(value)=>value.into_raw(),Err(_)=>std::ptr::null_mut()
-    }
+    env: *mut JNIEnv, _class: jclass, board: jstring, turn: jint, flags: jint,
+) -> jstring {
+    let Some(text) = (unsafe { java_string_to_rust(env, board) }) else {
+        return std::ptr::null_mut();
+    };
+    let encoded = encode_moves(&text, turn, flags);
+    unsafe { rust_string_to_java(env, &encoded) }
 }
 
 
@@ -281,15 +322,17 @@ fn best_move(board: &str, turn: i32, flags: i32, depth: i32) -> Option<(usize,Ve
 
 #[no_mangle]
 pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeBestMove(
-    mut env: JNIEnv, _class: JClass, board: JString, turn: jint, flags: jint, depth: jint,
-) -> jni::sys::jstring {
-    let text: String = match env.get_string(&board) {Ok(value)=>value.into(),Err(_)=>return std::ptr::null_mut()};
-    let encoded=best_move(&text,turn,flags,depth).map(|(from,path,victims)| {
-        let p=path.iter().map(|v|v.to_string()).collect::<Vec<_>>().join(",");
-        let v=victims.iter().map(|v|v.to_string()).collect::<Vec<_>>().join(",");
-        format!("{}|{}|{}",from,p,v)
+    env: *mut JNIEnv, _class: jclass, board: jstring, turn: jint, flags: jint, depth: jint,
+) -> jstring {
+    let Some(text) = (unsafe { java_string_to_rust(env, board) }) else {
+        return std::ptr::null_mut();
+    };
+    let encoded = best_move(&text, turn, flags, depth).map(|(from, path, victims)| {
+        let p = path.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(",");
+        let v = victims.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(",");
+        format!("{}|{}|{}", from, p, v)
     }).unwrap_or_default();
-    match env.new_string(encoded) {Ok(value)=>value.into_raw(),Err(_)=>std::ptr::null_mut()}
+    unsafe { rust_string_to_java(env, &encoded) }
 }
 
 
@@ -318,12 +361,18 @@ fn parse_indices(value: &str) -> Option<Vec<usize>> {
 
 #[no_mangle]
 pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeApplyMove(
-    mut env: JNIEnv, _class: JClass, board: JString, from: jint,
-    path: JString, victims: JString, flags: jint,
-) -> jni::sys::jstring {
-    let board_text: String = match env.get_string(&board) { Ok(v) => v.into(), Err(_) => return std::ptr::null_mut() };
-    let path_text: String = match env.get_string(&path) { Ok(v) => v.into(), Err(_) => return std::ptr::null_mut() };
-    let victims_text: String = match env.get_string(&victims) { Ok(v) => v.into(), Err(_) => return std::ptr::null_mut() };
+    env: *mut JNIEnv, _class: jclass, board: jstring, from: jint,
+    path: jstring, victims: jstring, flags: jint,
+) -> jstring {
+    let Some(board_text) = (unsafe { java_string_to_rust(env, board) }) else {
+        return std::ptr::null_mut();
+    };
+    let Some(path_text) = (unsafe { java_string_to_rust(env, path) }) else {
+        return std::ptr::null_mut();
+    };
+    let Some(victims_text) = (unsafe { java_string_to_rust(env, victims) }) else {
+        return std::ptr::null_mut();
+    };
     let Some(decoded) = decode_board(&board_text) else { return std::ptr::null_mut(); };
     if from < 0 || from >= 64 { return std::ptr::null_mut(); }
     let Some(path_indices) = parse_indices(&path_text) else { return std::ptr::null_mut(); };
@@ -341,5 +390,5 @@ pub extern "system" fn Java_com_checkersgame_RustCheckers_nativeApplyMove(
     let result = apply_move(&decoded, &mv, flags).iter().map(|p| match *p {
         1 => 'w', -1 => 'b', 2 => 'W', -2 => 'B', _ => '.'
     }).collect::<String>();
-    match env.new_string(result) { Ok(v) => v.into_raw(), Err(_) => std::ptr::null_mut() }
+    unsafe { rust_string_to_java(env, &result) }
 }
